@@ -14,3 +14,11 @@ still use Android Uri and Store's current Android contracts. Desktop/iOS migrati
 must preserve metadata, random access and mutation/recovery semantics.
 Original libinfinivault code is licensed under MIT (LICENSE.md). Bundled
 lwext4 code retains its GPL-2.0 license and notice.
+
+## Archive cache location
+
+`ArchiveStorageProvider` accepts an optional host-supplied `cacheRootProvider`
+for the reusable archive cache. Without one, Vault uses a private
+`context.cacheDir/archive-cache` directory. The isolated `customCacheDir`
+parameter remains reserved for transaction scratch and tests; it is not the
+application's reusable cache policy.

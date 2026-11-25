@@ -20,7 +20,8 @@ import java.security.MessageDigest
 class ArchiveStorageProvider(
     private val context: Context,
     private val localProvider: LocalStorageProvider? = null,
-    private val customCacheDir: File? = null
+    private val customCacheDir: File? = null,
+    private val cacheRootProvider: (() -> File)? = null
 ) : StorageProvider, com.infinifolder.storage.NativeRandomAccessProvider {
 
     override val id: String = "archive"
@@ -370,38 +371,16 @@ class ArchiveStorageProvider(
         return hash.joinToString("") { "%02x".format(it) }
     }
 
-    /** Returns internal storage/infinifolder/cache, creating it if it does not exist. */
+    /** Returns the host-owned archive cache root, or a private app-cache fallback. */
     fun getCacheRoot(): File {
         if (customCacheDir != null) {
             if (!customCacheDir.exists()) customCacheDir.mkdirs()
             return customCacheDir
         }
-        return try {
-            val externalStorage = Environment.getExternalStorageDirectory()
-            if (externalStorage != null) {
-                val primaryDir = File(externalStorage, "infinifolder/cache")
-                if (!primaryDir.exists()) {
-                    primaryDir.mkdirs()
-                }
-                if (primaryDir.exists() && (primaryDir.canWrite() || primaryDir.isDirectory)) {
-                    return primaryDir
-                }
-            }
-            fallbackCacheRoot()
-        } catch (_: Exception) {
-            fallbackCacheRoot()
+        cacheRootProvider?.let { rootProvider ->
+            return rootProvider().apply { if (!exists()) mkdirs() }
         }
-    }
-
-    private fun fallbackCacheRoot(): File {
-        val extCache = context.getExternalCacheDir()?.resolve("infinifolder/cache")
-        if (extCache != null) {
-            if (!extCache.exists()) extCache.mkdirs()
-            if (extCache.exists()) return extCache
-        }
-        val internalCache = File(context.cacheDir, "infinifolder/cache")
-        if (!internalCache.exists()) internalCache.mkdirs()
-        return internalCache
+        return File(context.cacheDir, "archive-cache").apply { if (!exists()) mkdirs() }
     }
 
     fun resolveSource(sourceUri: Uri, writable: Boolean = false): Triple<() -> InputStream, File?, BlockDevice?> {

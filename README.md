@@ -43,6 +43,11 @@ JNI classes/load names, native CMake/Termux scripts and third-party notices foll
 
 The common-source entry adapter negotiates from the actual opened handle. It preserves positional access into existing parsers when available, and uses a bounded replay prefix for sequential sources. Detected container signatures select the parser even when the filename is misleading; original name/provenance and known entry warnings remain available. Positional identification has a bounded two-second probe budget and a few KiB of requested data; it never stages a large positional source just for identification. The existing Android mounted-provider compatibility path retains its format and mutation semantics during migration.
 
+`ArchiveStorageProvider` lets the host choose a reusable cache root through
+`cacheRootProvider`; Vault defaults to its private app cache and does not select
+public shared-storage paths. Isolated `customCacheDir` values remain for
+transaction scratch and tests.
+
 The `ArchiveReader` compatibility path also checks content when the extension is
 already recognized, so a real ZIP named `.tar` reaches the ZIP reader. Detected
 outer gzip/bzip2/xz/zstd/Unix-compress compression is retained in the parser hint;
