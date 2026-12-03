@@ -35,6 +35,22 @@ class ArchiveImportTest {
   assertArrayEquals(rom.copyOfRange(4096,4104),window.readBytes(4096,8))
   assertFalse(closed)
  }
+ @Test fun cpioWindowsUsePhysicalOffsetsIncludingFilenameTerminators() {
+  for(format in listOf<Short>(1,2,4,8)) {
+   val bytes=ByteArrayOutputStream().also {buffer ->
+    org.apache.commons.compress.archivers.cpio.CpioArchiveOutputStream(buffer,format).use {out ->
+     for(name in listOf("first-padding.txt","game.nes")) {
+      val entry=org.apache.commons.compress.archivers.cpio.CpioArchiveEntry(format,name,rom.size.toLong())
+      if(format==2.toShort())entry.chksum=rom.sumOf {it.toLong() and 255}
+      out.putArchiveEntry(entry);out.write(rom);out.closeArchiveEntry()
+     }
+    }
+   }.toByteArray()
+   val reader=ArchiveReader(temp.newFolder())
+   val window=reader.getEntryBlockDevice("bundle.cpio","game.nes",MemoryBlockDevice(bytes,true))!!
+   assertArrayEquals("CPIO format=$format",rom,window.readBytes(0,rom.size))
+  }
+ }
  @Test fun encryptedStoredZipCannotExposeRawWindow() {
   val file=zip(true);val bytes=file.readBytes()
   // Set the encryption flags in local and central headers without supplying a password.

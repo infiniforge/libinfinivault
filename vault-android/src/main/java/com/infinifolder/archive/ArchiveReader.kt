@@ -151,11 +151,19 @@ class ArchiveReader(private val tempDir: File, private val diskCache: com.infini
         val cleanTarget = normalizePath(entryPath)
         val ext = ArchiveFormats.containerExtension(archiveName)
         if (ext in setOf("ar", "deb", "tar", "cbt", "cpio")) {
-            openArchiveInputStream(device.asInputStream(), ext).use { stream ->
+            // Count the actual bytes consumed after buffering. Commons CPIO's own
+            // bytesRead omits filename NULs, so it is not a physical slice offset.
+            val counted=org.apache.commons.io.input.CountingInputStream(BufferedInputStream(device.asInputStream()))
+            val archive:ArchiveInputStream<*> = when(ext) {
+                "cpio" -> CpioArchiveInputStream(counted,"UTF-8")
+                "ar","deb" -> ArArchiveInputStream(counted)
+                else -> TarArchiveInputStream(counted)
+            }
+            archive.use { stream ->
                 var entry = stream.nextEntry
                 while (entry != null) {
                     if (normalizePath(entry.name) == cleanTarget) {
-                        val offset = stream.bytesRead
+                        val offset = counted.byteCount
                         if (!entry.isDirectory && entry.size >= 0 && offset <= device.size && entry.size <= device.size - offset &&
                             (entry !is TarArchiveEntry || !entry.isSparse) && stream.canReadEntryData(entry))
                             return PartitionSliceBlockDevice(device, offset, entry.size, device.isReadOnly)

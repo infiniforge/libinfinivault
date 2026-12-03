@@ -42,3 +42,9 @@ The portable disc module's `NrgImage.Source` accepts known size plus positional
 than scanning track data, and normalization copies selected track extents to new
 files. Caller retains source ownership. Output budget includes generated CUE;
 failed new output is removed. See README for supported Nero CD modes and limits.
+
+Raw AR/TAR/CPIO entry windows use the consumed physical input position after
+buffering. In Commons Compress 1.27.1 the CPIO parser's own byte count omits
+filename NUL terminators; it must not be used as an archive offset. Regression
+fixtures cover the second member in all four CPIO header encodings, including
+alignment and checksum handling.
