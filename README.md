@@ -131,9 +131,9 @@ Instrumentation compilation is not a claim of Android test execution.
 ## Portable disc metadata and import
 
 `disc-core` is a Java 17 library with no Android, Store or Sound dependency. Build
-and test it independently with `./gradlew -Dinfini.vault.discOnly=true :disc-core:test`.
-Consumers may include this repository as a composite with that system property
-to select only the portable module. Coordinate:
+and test it independently with `./gradlew -p disc-core test`.
+Consumers may include `disc-core/` directly as a composite build, without loading
+the Android module or its storage dependencies. Coordinate:
 `io.github.gretchycat.libinfinivault:disc-core:0.1.0`.
 
 `org.infiniforge.vault.disc.NrgImage.inspect(File)` validates NERO/NER5 footers
