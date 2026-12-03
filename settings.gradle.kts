@@ -20,9 +20,13 @@ if (System.getenv("ANDROID_HOME").isNullOrBlank() && System.getenv("ANDROID_SDK_
     if (local.isFile) java.util.Properties().apply { local.inputStream().use { load(it) } }
         .getProperty("sdk.dir")?.let { System.setProperty("android.home", file(it).absolutePath) }
 }
+include(":disc-core")
+if (System.getProperty("infini.vault.discOnly") != "true") {
 val dependencyRoot = System.getProperty("infini.dependencies")?.let(::file) ?: file("dependencies")
 System.setProperty("infini.dependencies", dependencyRoot.canonicalPath)
 includeBuild(dependencyRoot.resolve("libinfinistream"))
 includeBuild(dependencyRoot.resolve("libinfinistore"))
 includeBuild(dependencyRoot.resolve("libinfinisound"))
 include(":vault-android")
+
+}

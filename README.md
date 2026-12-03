@@ -127,3 +127,30 @@ CBR and extensionless sources through both source paths. Build it with
 Android binding cannot be validated by opening archives under Termux OpenJDK:
 its callback lookup aborts the process there, even in a plain standalone JVM.
 Instrumentation compilation is not a claim of Android test execution.
+
+## Portable disc metadata and import
+
+`disc-core` is a Java 17 library with no Android, Store or Sound dependency. Build
+and test it independently with `./gradlew -Dinfini.vault.discOnly=true :disc-core:test`.
+Consumers may include this repository as a composite with that system property
+to select only the portable module. Coordinate:
+`io.github.gretchycat.libinfinivault:disc-core:0.1.0`.
+
+`org.infiniforge.vault.disc.NrgImage.inspect(File)` validates NERO/NER5 footers
+and bounded DAOI/DAOX/ETNF/ETN2 track tables. `normalize(source,destination,budget)`
+creates per-track BIN files and a CUE in a new destination directory; source
+bytes are never changed. Existing destinations are rejected. Conversion checks
+space and byte budgets, honors thread interruption, and removes failed output.
+
+Supported: single-session CD layouts with Mode 1/2048, Mode 1/2352, Mode 2/2336,
+Mode 2/2352 and CD audio/2352 tracks, including stored DAO pregaps and ETN timeline
+gaps. Unsupported modes (including subchannel-bearing sectors and cooked Mode
+2/2048), multisession tables, CUE-only metadata and malformed extents fail
+explicitly. This is track import, not DVD emulation or a universal Nero decoder;
+CD-TEXT, ISRC/catalog and copy/pre-emphasis flags are not exported. The API does
+not mount images in Folder or choose the target console. Format facts were
+checked against [libMirage](https://github.com/cdemu/cdemu/tree/master/libmirage/images/image-nrg)
+and [libcdio](https://github.com/libcdio/libcdio/blob/master/lib/driver/image/nrg.h);
+no source code was copied. Generated fixtures test old/new table variants, mixed
+audio/data, gaps, unsigned offsets above 4 GiB, malformed input, budgets and
+existing-destination preservation. Real Nero game images remain unverified.
