@@ -121,7 +121,7 @@ public final class NrgImage {
     if(gap>0)cue.append("    INDEX 00 00:00:00\n");
     cue.append("    INDEX 01 ").append(msf(gap)).append('\n');
    }
-   File result=new File(destination,"disc.cue");Files.writeString(result.toPath(),cue,StandardCharsets.UTF_8,StandardOpenOption.CREATE_NEW);return result;
+   File result=new File(destination,"disc.cue");Files.write(result.toPath(),cue.toString().getBytes(StandardCharsets.UTF_8),StandardOpenOption.CREATE_NEW);return result;
   } catch(IOException|RuntimeException failure) {
    try(var files=Files.walk(destination.toPath())) {for(var path:files.sorted(Comparator.reverseOrder()).collect(java.util.stream.Collectors.toList()))Files.deleteIfExists(path);}
    catch(IOException cleanup) {failure.addSuppressed(cleanup);}
