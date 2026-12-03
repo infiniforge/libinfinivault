@@ -143,11 +143,11 @@ bytes are never changed. Existing destinations are rejected. Conversion checks
 space and byte budgets, honors thread interruption, and removes failed output.
 
 Supported: single-session CD layouts with Mode 1/2048, Mode 1/2352, Mode 2/2336,
-Mode 2/2352 and CD audio/2352 tracks, including stored DAO pregaps and ETN timeline
+Mode 2/2352 and CD audio/2352 tracks, including stored DAO pregaps and standard 150-frame TAO inter-track
 gaps. Unsupported modes (including subchannel-bearing sectors and cooked Mode
 2/2048), multisession tables, CUE-only metadata and malformed extents fail
 explicitly. This is track import, not DVD emulation or a universal Nero decoder;
-CD-TEXT, ISRC/catalog and copy/pre-emphasis flags are not exported. The API does
+CD-TEXT, extra track indices, ISRC/catalog and copy/pre-emphasis flags are not exported. The API does
 not mount images in Folder or choose the target console. Format facts were
 checked against [libMirage](https://github.com/cdemu/cdemu/tree/master/libmirage/images/image-nrg)
 and [libcdio](https://github.com/libcdio/libcdio/blob/master/lib/driver/image/nrg.h);

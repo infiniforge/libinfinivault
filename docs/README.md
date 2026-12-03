@@ -14,3 +14,5 @@ Archive and filesystem-image readers, writers, and mounted resource providers.
 - [CAPABILITIES.md](../CAPABILITIES.md) — runtime capability registration and discovery contract.
 - [dependencies.md](dependencies.md) — API, architecture, or behavior details.
 - [SOURCE_PROVENANCE.md](../SOURCE_PROVENANCE.md) — source history, provenance, license, and attribution records.
+
+- [Bounded selected-entry import and positional NRG input](dependencies.md#bounded-selected-entry-import).

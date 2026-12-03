@@ -22,3 +22,23 @@ for the reusable archive cache. Without one, Vault uses a private
 `context.cacheDir/archive-cache` directory. The isolated `customCacheDir`
 parameter remains reserved for transaction scratch and tests; it is not the
 application's reusable cache policy.
+
+## Bounded selected-entry import
+
+`ArchiveReader.catalogForImport` lists members without expanding every native
+RAR/ARJ/CAB payload for integrity verification. It retains header warnings;
+`openImportEntry(..., maxBytes, ..., device)` verifies the selected native member
+and checks each extracted block against the budget before staging it. Other
+readers return bounded owned streams. Skip also counts toward the byte budget;
+mark/reset is disabled. Existing browser catalog/verification behavior is unchanged.
+Callers must close streams and own catalog/whole-set limits and scratch cleanup.
+Actual positional block devices can be passed for archive indexing and reads;
+`getEntryBlockDevice` exposes native entry windows where supported, without
+claiming random access for decompressed entries. Source handles remain caller-owned
+when supplied through a non-owning wrapper.
+
+The portable disc module's `NrgImage.Source` accepts known size plus positional
+`readAt` without an Android dependency. Inspection reads footer/metadata rather
+than scanning track data, and normalization copies selected track extents to new
+files. Caller retains source ownership. Output budget includes generated CUE;
+failed new output is removed. See README for supported Nero CD modes and limits.

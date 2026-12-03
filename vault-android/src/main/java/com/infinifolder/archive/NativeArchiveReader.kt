@@ -213,7 +213,7 @@ internal class NativeArchiveReader(private val tempDir: File) {
         if (parts.last().after) error = error ?: "Missing continuation volume"
         return first.entry.copy(size = if (first.entry.directory) null else length, error = error)
     }
-    fun catalog(set: ArchiveVolumeSet): Catalog = load(set).use { opened ->
+    fun catalog(set: ArchiveVolumeSet, verify: Boolean = true): Catalog = load(set,verify).use { opened ->
         val entries = opened.members.map(::combined)
         com.infinifolder.storage.DiagnosticLog.record("archive.integrity",
             "volumes=${set.names.size} entries=${entries.size} unreadable=${entries.count { it.error != null }} warnings=${opened.warnings.distinct().joinToString("; ")}")
@@ -221,7 +221,7 @@ internal class NativeArchiveReader(private val tempDir: File) {
             com.infinifolder.storage.DiagnosticLog.record("archive.entry.unreadable", "${entry.path}: ${entry.error}")
         Catalog(entries, opened.warnings.distinct())
     }
-    fun openEntry(set: ArchiveVolumeSet, path: String): InputStream {
+    fun openEntry(set: ArchiveVolumeSet, path: String, maxBytes: Long = Long.MAX_VALUE): InputStream {
         tempDir.mkdirs()
         val staged = File.createTempFile("verified-entry-", ".tmp", tempDir)
         try {
@@ -230,12 +230,14 @@ internal class NativeArchiveReader(private val tempDir: File) {
                 val entry = combined(parts)
                 if (entry.directory) throw IOException("Cannot open a directory as file data")
                 entry.error?.let { throw IOException(it) }
+                if(maxBytes<0 || (entry.size ?: 0)>maxBytes)throw IOException("Archive entry exceeds import limit")
                 ContainerSpace.require(tempDir, entry.size ?: 0)
                 staged.outputStream().use { out ->
                     for (part in parts) {
                         var written = 0L
+                        val before=out.channel.position()
                         val result = part.session.archive.extractSlow(part.index, ISequentialOutStream { bytes ->
-                            checkCancelled(); out.write(bytes); written += bytes.size; bytes.size
+                            checkCancelled(); if(before+written>maxBytes-bytes.size)throw IOException("Archive entry exceeds import limit"); out.write(bytes); written += bytes.size; bytes.size
                         })
                         if (result != ExtractOperationResult.OK || (part.entry.size != null && written != part.entry.size))
                             throw IOException("Archive member failed verification: $result")

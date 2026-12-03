@@ -170,14 +170,16 @@ class ArchiveReader(private val tempDir: File, private val diskCache: com.infini
             try {
                 ZipFile.builder().setSeekableByteChannel(device.asSeekableByteChannel()).get().use { zf ->
                     val entry = zipEntry(zf, cleanTarget)
-                    if (entry != null && entry.method == org.apache.commons.compress.archivers.zip.ZipArchiveEntry.STORED && entry.size >= 0) {
+                    if (entry != null && !entry.isDirectory && zf.canReadEntryData(entry) &&
+                        !entry.generalPurposeBit.usesEncryption() && entry.method == org.apache.commons.compress.archivers.zip.ZipArchiveEntry.STORED && entry.size >= 0) {
                         val localOffset = entry.localHeaderOffset
                         val lfh = device.readBytes(localOffset, 30)
                         if (lfh.size >= 30) {
                             val nLen = (lfh[26].toInt() and 0xFF) or ((lfh[27].toInt() and 0xFF) shl 8)
                             val eLen = (lfh[28].toInt() and 0xFF) or ((lfh[29].toInt() and 0xFF) shl 8)
                             val dataOffset = localOffset + 30L + nLen + eLen
-                            return PartitionSliceBlockDevice(device, dataOffset, entry.size, device.isReadOnly)
+                            if(dataOffset>=0 && dataOffset<=device.size && entry.size<=device.size-dataOffset)
+                                return PartitionSliceBlockDevice(device, dataOffset, entry.size, device.isReadOnly)
                         }
                     }
                 }
@@ -233,6 +235,47 @@ class ArchiveReader(private val tempDir: File, private val diskCache: com.infini
 
     fun openPartialDeletedFatEntry(name: String, path: String, input: () -> InputStream, file: File? = null, device: BlockDevice? = null) =
         discImageReader.openPartialDeletedFatEntry(name, path, input, file, device)
+
+    /** Metadata-only import catalog; selected native entries are verified when opened. */
+    fun catalogForImport(name: String, input: () -> InputStream, localFile: File? = null, device: BlockDevice? = null): ArchiveTree {
+        val format=resolveFormat(name,input,localFile).first
+        if(format=="zst") return buildTreeFromRawEntries(null,listOf(RawEntry(zstdPayloadName(name),false,null,null)))
+        if(NativeArchiveReader.isSupported(name) || format in setOf("rar","arj","cab")) {
+            val catalog=nativeReader.catalog(nativeVolumes(name,input,localFile,device,null),verify=false)
+            return buildTreeFromRawEntries(null,catalog.entries.map {
+                RawEntry(it.path,it.directory,it.size,it.modified,it.link!=null,it.link,it.mode,readError=it.error)
+            },catalog.warnings)
+        }
+        return buildTree(null,name,input,localFile,device)
+    }
+
+    /** Bounded copy-out source. Native decoders enforce the limit before staging each output block. */
+    fun openImportEntry(name: String,path: String,input: () -> InputStream,maxBytes: Long,
+        localFile: File? = null,device: BlockDevice? = null): InputStream {
+        require(maxBytes>=0)
+        val stream=if(NativeArchiveReader.isSupported(name) || resolveFormat(name,input,localFile).first in setOf("rar","arj","cab"))
+            nativeReader.openEntry(nativeVolumes(name,input,localFile,device,null),normalizePath(path),maxBytes)
+        else openEntryStream(name,path,input,localFile,device)
+        return object:java.io.FilterInputStream(stream) {
+            var count=0L
+            override fun read():Int {val value=`in`.read();if(value>=0 && ++count>maxBytes)throw java.io.IOException("Archive entry exceeds import limit");return value}
+            override fun read(bytes:ByteArray,offset:Int,length:Int):Int {
+                val n=`in`.read(bytes,offset,length)
+                if(n>0) {count+=n;if(count>maxBytes)throw java.io.IOException("Archive entry exceeds import limit")}
+                return n
+            }
+            override fun skip(n:Long):Long {
+                if(n<=0)return 0
+                val buffer=ByteArray(minOf(n,8192).toInt());var skipped=0L
+                while(skipped<n) {val read=read(buffer,0,minOf(buffer.size.toLong(),n-skipped).toInt());if(read<0)break;if(read==0)throw java.io.IOException("Archive read made no progress");skipped+=read}
+                return skipped
+            }
+            override fun markSupported()=false
+            override fun mark(readlimit:Int) {}
+            override fun reset() {throw java.io.IOException("Import streams cannot reset")}
+
+        }
+    }
 
     fun buildTree(
         sourceUri: Uri?,
