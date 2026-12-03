@@ -71,7 +71,10 @@ internal class NativeArchiveReader(private val tempDir: File) {
             override fun getStream(filename: String): IInStream? = stream(filename)
             override fun cryptoGetTextPassword(): String = "" // Password UI is a separate feature.
         }
-        return try { Session(SevenZip.openInArchive(null, first, callback), handles, name) }
+        return try {
+            NativeArchiveRuntime.ensureLoaded()
+            Session(SevenZip.openInArchive(null, first, callback), handles, name)
+        }
             catch (e: Throwable) { handles.forEach { runCatching { it.close() } }; throw IOException("Cannot read archive headers in $name: ${e.message}", e) }
     }
     private fun inspect(session: Session, flags: List<ArjFlags>?, warnings: MutableList<String>, verify: Boolean): List<Part> {
@@ -261,5 +264,14 @@ internal class NativeArchiveReader(private val tempDir: File) {
                 throw IOException("Archive name cannot be represented safely: $raw")
             return path
         }
+    }
+}
+
+/** Use the public already-loaded initialization path, not the AAR's platform-JAR auto-loader. */
+internal object NativeArchiveRuntime {
+    @Synchronized fun ensureLoaded() {
+        if (SevenZip.isInitializedSuccessfully()) return
+        System.loadLibrary("7-Zip-JBinding")
+        SevenZip.initLoadedLibraries()
     }
 }

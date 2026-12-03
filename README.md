@@ -106,3 +106,24 @@ native writes retain the existing archive publication/read-only rules.
 ## Separation audit update
 
 Document-only ZIP expansion (VaultZipExtraction) moved to libinfiniscribe:scribe-office. It uses standard Java ZIP input; consumer apps do not acquire the archive/filesystem engine to read ebooks. The original class/package name is retained in the document library for source compatibility.
+
+## Archive browsing regression checks
+
+`ArchiveFormatMatrixTest` generates and reads ZIP/CBZ, 7z/CB7, CPIO, ar/deb,
+TAR/CBT and gzip/bzip2/XZ/LZMA TAR aliases. Each lists and opens an entry through
+both local and stream sources; 7z fixtures deliberately omit timestamps.
+Run `:vault-android:testDebugUnitTest`.
+
+The RAR/ARJ/CAB binding is initialized through explicit Android library loading
+and the public `SevenZip.initLoadedLibraries()` API. Its old platform-JAR
+auto-loader supplies an already decorated filename to Android's loadLibrary.
+No third-party binding files are patched.
+
+`NativeArchiveAndroidTest` checks generated Zstandard TAR/standalone payloads and
+uses a generated stored RAR fixture to check RAR,
+CBR and extensionless sources through both source paths. Build it with
+`:vault-android:assembleDebugAndroidTest`, then run
+`:vault-android:connectedDebugAndroidTest` on an Android device. The packaged old
+Android binding cannot be validated by opening archives under Termux OpenJDK:
+its callback lookup aborts the process there, even in a plain standalone JVM.
+Instrumentation compilation is not a claim of Android test execution.

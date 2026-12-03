@@ -430,7 +430,7 @@ class ArchiveReader(private val tempDir: File, private val diskCache: com.infini
                     name = entry.name,
                     isDirectory = entry.isDirectory || entry.name.endsWith('/') || entry.name.endsWith('\\'),
                     sizeBytes = if (entry.isDirectory) null else entry.size.takeIf { it >= 0 },
-                    modifiedAtMillis = entry.lastModifiedDate?.time
+                    modifiedAtMillis = if (entry.hasLastModifiedDate) entry.lastModifiedDate.time else null
                 )
                 entry = sz.nextEntry
             }
@@ -447,7 +447,7 @@ class ArchiveReader(private val tempDir: File, private val diskCache: com.infini
                     name = entry.name,
                     isDirectory = entry.isDirectory || entry.name.endsWith('/') || entry.name.endsWith('\\'),
                     sizeBytes = if (entry.isDirectory) null else entry.size.takeIf { it >= 0 },
-                    modifiedAtMillis = entry.lastModifiedDate?.time
+                    modifiedAtMillis = if (entry.hasLastModifiedDate) entry.lastModifiedDate.time else null
                 )
                 entry = sz.nextEntry
             }
