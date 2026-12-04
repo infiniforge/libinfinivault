@@ -424,15 +424,14 @@ class ArchiveReader(private val tempDir: File, private val diskCache: com.infini
     private fun read7zEntries(device: BlockDevice): List<RawEntry> {
         return SevenZFile.builder().setMaxMemoryLimitKb(DecoderMemory.limitKiB).setSeekableByteChannel(device.asSeekableByteChannel()).get().use { sz ->
             val list = mutableListOf<RawEntry>()
-            var entry = sz.nextEntry
-            while (entry != null) {
+            // Enumerate header metadata without initializing or skipping payload decoders.
+            for (entry in sz.entries) {
                 list += RawEntry(
                     name = entry.name,
                     isDirectory = entry.isDirectory || entry.name.endsWith('/') || entry.name.endsWith('\\'),
                     sizeBytes = if (entry.isDirectory) null else entry.size.takeIf { it >= 0 },
                     modifiedAtMillis = if (entry.hasLastModifiedDate) entry.lastModifiedDate.time else null
                 )
-                entry = sz.nextEntry
             }
             list
         }
@@ -441,15 +440,14 @@ class ArchiveReader(private val tempDir: File, private val diskCache: com.infini
     private fun read7zEntries(file: File): List<RawEntry> {
         return SevenZFile.builder().setMaxMemoryLimitKb(DecoderMemory.limitKiB).setFile(file).get().use { sz ->
             val list = mutableListOf<RawEntry>()
-            var entry = sz.nextEntry
-            while (entry != null) {
+            // Enumerate header metadata without initializing or skipping payload decoders.
+            for (entry in sz.entries) {
                 list += RawEntry(
                     name = entry.name,
                     isDirectory = entry.isDirectory || entry.name.endsWith('/') || entry.name.endsWith('\\'),
                     sizeBytes = if (entry.isDirectory) null else entry.size.takeIf { it >= 0 },
                     modifiedAtMillis = if (entry.hasLastModifiedDate) entry.lastModifiedDate.time else null
                 )
-                entry = sz.nextEntry
             }
             list
         }

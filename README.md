@@ -98,9 +98,11 @@ silently materializing an enclosing entry. Built-in sequential and 7z entry read
 return owned streams, keeping their parser alive until close instead of making a
 whole-entry byte array. Consumers must close these streams.
 
-Store's shared `DecoderMemory` caps XZ/LZMA and built-in Commons 7z dictionaries
-at one eighth of heap, clamped to 16–64 MiB; larger dictionary requirements fail
-with a memory-limit error. This is separate from disk-cache capacity. Unsupported
+Core's shared `DecoderMemory` limits XZ/LZMA and built-in Commons 7z decoder
+RAM. Its dictionary allowance is one eighth of heap, clamped to 16–64 MiB.
+With the codec-overhead fix it adds 1 MiB of working space (17–65 MiB total);
+this requires a Core revision containing that fix. Larger requirements still
+fail with a memory-limit error. This is separate from disk-cache capacity. Unsupported
 native writes retain the existing archive publication/read-only rules.
 
 ## Separation audit update
@@ -127,3 +129,8 @@ CBR and extensionless sources through both source paths. Build it with
 Android binding cannot be validated by opening archives under Termux OpenJDK:
 its callback lookup aborts the process there, even in a plain standalone JVM.
 Instrumentation compilation is not a claim of Android test execution.
+
+7z directory enumeration uses the archive's header entries, without opening or
+skipping each payload decoder. Encoded headers may still require their own
+bounded decoder. Opening an entry retains payload/CRC validation and the shared
+memory cap. A damaged payload can therefore be listed but fails when read.
