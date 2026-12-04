@@ -124,3 +124,12 @@ semantics were checked against [cdrdao's manual](https://github.com/cdrdao/cdrda
 No upstream parser/emulator code was copied or modified. Tests use generated
 bytes and a sanitized 43-track metadata geometry from a user report; no game or
 BIOS payloads are included.
+
+## Original CloneCD metadata adapter
+
+`disc-core/.../CloneCd.java` is original MIT-licensed code implementing the
+single-session CCD/IMG/SUB metadata contract. Field semantics were checked with
+[PSX-SPX's CloneCD reference](https://psx-spx.consoledev.net/cdromfileformats/#cdrom-disk-images-ccdimgsub-clonecd).
+CRC-16-CCITT and BCD operations are original implementations of standard format
+rules. No third-party emulator/parser source was copied or changed. Test payloads
+and subchannel packets are generated; the 17-track geometry is sanitized metadata.

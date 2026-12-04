@@ -18,3 +18,5 @@ Archive and filesystem-image readers, writers, and mounted resource providers.
 - [Bounded selected-entry import and positional NRG input](dependencies.md#bounded-selected-entry-import).
 
 - [Portable NRG and cdrdao disc metadata/normalization](../README.md#portable-disc-metadata-and-import).
+
+- [CloneCD metadata and CUE preparation](../README.md#clonecd-sets).

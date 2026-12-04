@@ -182,3 +182,28 @@ failed output is removed. Format semantics follow the [cdrdao manual](https://gi
 Generated tests cover the reported 43-track geometry (ending at byte 767377632),
 99/100-track boundaries, offsets, byte order, both pregap forms, indices, source
 preservation, output preservation and bounds. Run `./gradlew -p disc-core test`.
+
+### CloneCD sets
+
+`CloneCd.parse(descriptorName, text)` reads bounded CCD v2/v3 single-session TOCs,
+including files with no optional `[TRACK n]` sections. It exposes the implicit
+same-basename IMG/SUB companions, track controls, INDEX 1 sector positions and
+lead-out. `CloneCd.prepare(layout, privateImg, privateSub, permitUnrepresentedSubchannels)`
+validates the matching 2352-byte/96-byte sector counts and data-sector headers,
+recovers ordinary indices and stored pregaps from deinterleaved Q records, and
+returns standard CUE text referencing the unchanged IMG. No image/audio copy or
+byte-order conversion is needed. Up to 99 tracks, data modes 1/2 and stereo
+CDDA are supported. The caller owns private output creation and public storage
+access; this module performs no source mutation or file selection.
+
+The default `cueText` API requires standard Q records and no R-W content.
+The explicit preparation option is for cores without raw subchannel input:
+nonrepresentable R-W and skipped damaged/nonstandard Q records are counted in
+the result, while original SUB bytes stay with the working set. This does not
+implement CD+G, CD-TEXT, LibCrypt or other raw-subchannel protection playback.
+Multisession, scrambled tracks, missing/truncated companions, unsupported modes,
+unsafe names, contradictory metadata and invalid extents fail explicitly.
+
+Format fields were checked against the [PSX-SPX CloneCD documentation](https://psx-spx.consoledev.net/cdromfileformats/#cdrom-disk-images-ccdimgsub-clonecd).
+Tests use generated data/Q records and sanitized 17-track metadata geometry;
+no proprietary game or BIOS payload is included.
