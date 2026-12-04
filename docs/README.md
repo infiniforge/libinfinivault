@@ -16,3 +16,5 @@ Archive and filesystem-image readers, writers, and mounted resource providers.
 - [SOURCE_PROVENANCE.md](../SOURCE_PROVENANCE.md) — source history, provenance, license, and attribution records.
 
 - [Bounded selected-entry import and positional NRG input](dependencies.md#bounded-selected-entry-import).
+
+- [Portable NRG and cdrdao disc metadata/normalization](../README.md#portable-disc-metadata-and-import).

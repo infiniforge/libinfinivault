@@ -115,3 +115,12 @@ Extracted structurally from [gretchycat/infinifolder](https://github.com/gretchy
 reuses existing native entry slices, reports unsupported when unavailable and
 avoids the legacy full-entry extraction fallback, including nested probes.
 The existing `openSeekable` behavior remains available to compatibility callers.
+
+## Original cdrdao TOC normalization
+
+`disc-core/.../CdrdaoToc.java` is an original implementation of the documented raw
+track subset, under this repository's MIT license. Syntax and audio byte-order
+semantics were checked against [cdrdao's manual](https://github.com/cdrdao/cdrdao/blob/master/dao/cdrdao.man).
+No upstream parser/emulator code was copied or modified. Tests use generated
+bytes and a sanitized 43-track metadata geometry from a user report; no game or
+BIOS payloads are included.

@@ -154,3 +154,30 @@ and [libcdio](https://github.com/libcdio/libcdio/blob/master/lib/driver/image/nr
 no source code was copied. Generated fixtures test old/new table variants, mixed
 audio/data, gaps, unsigned offsets above 4 GiB, malformed input, budgets and
 existing-destination preservation. Real Nero game images remain unverified.
+
+### cdrdao track descriptors
+
+`CdrdaoToc.recognizes(text)` and `parse(text)` detect the `CD_ROM`, `CD_DA` and
+`CD_ROM_XA` syntax independently of a misleading `.cue` suffix. The immutable
+layout exposes distinct source references, byte offsets/lengths, track modes,
+pregaps and extra indices (up to 99 tracks). `normalize(text, sourceDirectory,
+destination, budget)` consumes already-private copies and creates per-track BIN
+files and a standard CUE. It never opens public URIs or chooses storage.
+
+Supported raw layouts: AUDIO, MODE1, MODE1_RAW, MODE2 and MODE2_RAW; one raw
+file segment per track, optional byte offsets and MSF/scalar positions/lengths,
+leading ZERO/SILENCE/PREGAP, stored pregaps, extra indices, catalog and copy/pre-
+emphasis flags. Synthetic leading gaps become CUE PREGAP; stored pregaps retain
+INDEX 00/01. Cdrdao raw audio is big endian, so normalization swaps sample bytes
+for CUE BINARY CDDA; data sectors remain byte exact. Original sources are preserved.
+
+WAVE TOC segments, concatenated file segments within a track, mixed synthetic and
+stored pregaps, CD-TEXT, subchannel modes, FIFO and unknown directives fail
+explicitly. This is a bounded raw-TOC subset, not a replacement for an audio
+decoder or the archive/storage owner. Unsafe paths, symlink escapes, unaligned or
+out-of-range extents, existing destinations and exceeded budgets are rejected;
+failed output is removed. Format semantics follow the [cdrdao manual](https://github.com/cdrdao/cdrdao/blob/master/dao/cdrdao.man).
+
+Generated tests cover the reported 43-track geometry (ending at byte 767377632),
+99/100-track boundaries, offsets, byte order, both pregap forms, indices, source
+preservation, output preservation and bounds. Run `./gradlew -p disc-core test`.
