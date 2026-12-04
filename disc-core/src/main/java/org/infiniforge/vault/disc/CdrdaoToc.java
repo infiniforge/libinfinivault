@@ -117,9 +117,13 @@ public final class CdrdaoToc {
      if(!tokens.isEmpty()) {long length=bytes(tokens.remove(0),audio,current.sector);if(length>0)current.length=length;}
      if(!tokens.isEmpty())throw bad("extra file arguments");
     } else if(command.equals("SILENCE") || command.equals("ZERO") || command.equals("PREGAP")) {
-     if(current.source!=null || words.length!=2)throw bad("only leading synthetic gaps are supported");
+     if(current.source!=null || (words.length!=2 && !(command.equals("ZERO") && words.length==3)))throw bad("only leading synthetic gaps are supported");
      if(command.equals("SILENCE") && !audio)throw bad("SILENCE needs an audio track");
-     long zeroBytes=bytes(words[1],audio,current.sector);
+     if(words.length==3) {
+      Builder zeroMode=new Builder(words[1].toUpperCase(Locale.ROOT));
+      if(!zeroMode.mode.equals(current.mode))throw bad("ZERO mode differs from track mode");
+     }
+     long zeroBytes=bytes(words[words.length-1],audio,current.sector);
      if(zeroBytes%current.sector!=0)throw bad("synthetic gap is not sector aligned");
      current.zeros=Math.addExact(current.zeros,zeroBytes/current.sector);
      if(command.equals("PREGAP")){current.start=current.zeros;current.startSet=true;}
@@ -133,8 +137,8 @@ public final class CdrdaoToc {
     } else if(command.equals("COPY") || command.equals("PRE_EMPHASIS")) {
      if(words.length!=1)throw bad("invalid track flag");
      current.flags.add(command.equals("COPY")?"DCP":"PRE");
-    } else if(value.equalsIgnoreCase("NO COPY") || value.equalsIgnoreCase("NO PRE_EMPHASIS") ||
-              value.equalsIgnoreCase("TWO_CHANNEL_AUDIO")) {
+    } else if((words.length==2 && command.equals("NO") && Set.of("COPY","PRE_EMPHASIS").contains(words[1].toUpperCase(Locale.ROOT))) ||
+              (words.length==1 && command.equals("TWO_CHANNEL_AUDIO"))) {
      // These are the CUE defaults.
     } else throw bad("unsupported track command: "+command);
    }

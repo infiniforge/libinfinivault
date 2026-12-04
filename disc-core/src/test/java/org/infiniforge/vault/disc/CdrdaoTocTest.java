@@ -17,7 +17,7 @@ public class CdrdaoTocTest {
    TWO_CHANNEL_AUDIO
    FILE "disc.bin" 0 00:00:03
    TRACK MODE1_RAW
-   ZERO 00:02:00
+   ZERO MODE1_RAW 00:02:00
    DATAFILE "disc.bin" #7056 00:00:02 // source data only
    START 00:02:00
    TRACK AUDIO
@@ -52,7 +52,7 @@ public class CdrdaoTocTest {
    TRACK AUDIO
    FILE "disc.bin" 0 00:45:71
    TRACK MODE1_RAW
-   ZERO 00:02:00
+   ZERO MODE1_RAW 00:02:00
    DATAFILE "disc.bin" #8104992 01:52:06
    START 00:02:00
    TRACK AUDIO
@@ -79,7 +79,7 @@ public class CdrdaoTocTest {
  }
  @Test public void malformedUnsafeUnsupportedAndUnalignedLayoutsFail() {
   for(String command:List.of("FILE \"../secret\" 0 00:00:01","FILE \"disc.bin\" #1 0 00:00:01",
-      "FILE \"disc.bin\" 0 00:00:75","FILE \"audio.wav\" 0 00:00:01","FIFO \"source\" 00:00:01",
+      "FILE \"disc.bin\" 0 00:00:75","FILE \"audio.wav\" 0 00:00:01","FIFO \"source\" 00:00:01","ZERO MODE1_RAW 00:02:00\nFILE \"disc.bin\" 0 00:00:01",
       "FILE \"disc.bin\" 0 00:00:01\nFILE \"other.bin\" 0 00:00:01")) {
    assertThrows(command,IOException.class,()->CdrdaoToc.parse("CD_DA\nTRACK AUDIO\n"+command));
   }

@@ -166,7 +166,8 @@ files and a standard CUE. It never opens public URIs or chooses storage.
 
 Supported raw layouts: AUDIO, MODE1, MODE1_RAW, MODE2 and MODE2_RAW; one raw
 file segment per track, optional byte offsets and MSF/scalar positions/lengths,
-leading ZERO/SILENCE/PREGAP, stored pregaps, extra indices, catalog and copy/pre-
+leading ZERO (including an explicit matching mode), SILENCE/PREGAP, stored
+pregaps, extra indices, catalog and copy/pre-
 emphasis flags. Synthetic leading gaps become CUE PREGAP; stored pregaps retain
 INDEX 00/01. Cdrdao raw audio is big endian, so normalization swaps sample bytes
 for CUE BINARY CDDA; data sectors remain byte exact. Original sources are preserved.
