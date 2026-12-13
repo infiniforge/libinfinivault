@@ -134,3 +134,9 @@ Instrumentation compilation is not a claim of Android test execution.
 skipping each payload decoder. Encoded headers may still require their own
 bounded decoder. Opening an entry retains payload/CRC validation and the shared
 memory cap. A damaged payload can therefore be listed but fails when read.
+
+Read-only archive catalogs use native backend random access (range reads) and avoid destination write-capability probes. `ArchiveStorageProvider.listReadOnly` and `statReadOnly` expose metadata-only access to selection gateways. ZIP catalogs read the central directory and selected descriptors through positional handles; no whole-archive working copy is requested merely to list them. Sequential/compressed sources retain format-specific scanning limits.
+
+Native RAR/ARJ/CAB catalogs inspect headers without a full payload integrity pass. `ArchiveReader.openEntryStreaming` offers bounded extraction with cancellation and CRC/length failure before successful EOF; consumers must discard partial output on failure. Default verified entry-copy APIs retain their preverification behavior. `ArchiveStorageProvider.openOnDemandSeekable` exposes native slices or a demand-decoded ranges with a bounded 4 MiB requested-block cache through a positional handle; opening does not materialize the whole selected entry, and closing releases the cache. Sequential/solid formats can still require decoding preceding content to satisfy a distant read.
+
+`ArchiveReader.buildTree(metadataOnly=true)` refuses implicit whole-archive staging for indexed archives/images when the backing provider supplies no positional handle. Known indexed formats are rejected before opening the sequential stream. Sequential formats retain their inherent scan requirements. Folder’s metadata listing uses this mode.

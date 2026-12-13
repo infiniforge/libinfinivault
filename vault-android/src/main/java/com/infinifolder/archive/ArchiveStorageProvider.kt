@@ -251,6 +251,9 @@ class ArchiveStorageProvider(
 
     // Source attribute capture needs catalog metadata, not a mutation-capability probe.
     // Keep public stat/capabilities on the existing full write-safety path.
+    /** Metadata for read-only consumers must not probe writable/staged image access. */
+    fun statReadOnly(ref: ResourceRef): ProviderResult<ResourceEntry> = statEntry(ref, includeWriteCapability = false)
+
     private fun statEntry(ref: ResourceRef, includeWriteCapability: Boolean): ProviderResult<ResourceEntry> = try {
         val uri = Uri.parse(ref.documentId)
         val source = ArchiveUri.getSourceUri(uri)
@@ -305,6 +308,24 @@ class ArchiveStorageProvider(
 
     override fun openSeekable(ref: ResourceRef, writable: Boolean): ProviderResult<BlockDevice> =
         openSeekableView(ref, writable, allowExtraction = true)
+
+    /** Positional consumer view; sequential compression retains at most 4 MiB of requested blocks. */
+    fun openOnDemandSeekable(ref: ResourceRef): ProviderResult<BlockDevice> {
+        val native = openNativeSeekable(ref, false)
+        if (native !is ProviderResult.Unsupported) return native
+        return try {
+            val metadata = when (val value = statReadOnly(ref)) {
+                is ProviderResult.Success -> value.value.metadata
+                is ProviderResult.Failure -> return value
+                is ProviderResult.Unsupported -> return value
+            }
+            val length = metadata.sizeBytes ?: return ProviderResult.Unsupported(ResourceCapability.SEEK)
+            if (metadata.isDirectory || metadata.isSymbolicLink || length !in 1..(4L*1024*1024*1024))
+                return ProviderResult.Unsupported(ResourceCapability.SEEK)
+            val uri = Uri.parse(ref.documentId)
+            ProviderResult.Success(ProgressiveEntryBlockDevice(length) { openStream(uri) })
+        } catch (error: Exception) { ProviderResult.Failure("Cannot open on-demand archive entry", error) }
+    }
 
     /** Native slices only. Streaming consumers must not trigger whole-entry extraction. */
     fun openStreamingSeekable(ref: ResourceRef): ProviderResult<BlockDevice> =
@@ -581,12 +602,12 @@ class ArchiveStorageProvider(
                 return cached
             }
         }
-        val (openStream, localFile, dev) = resolveSource(sourceUri)
+        val (openStream, localFile, dev) = if (deleted) resolveSource(sourceUri) else resolveStreamingSource(sourceUri)
         val archiveName = getSourceName(sourceUri)
         com.infinifolder.storage.DiagnosticLog.record("archive.tree.begin", "source=$archiveName seekable=${dev != null} deleted=$deleted directory=$imageDirectory key=${sha256(cacheKey).take(12)} size=$size modified=$modified")
 
         val tree = try { if (deleted) reader.buildDeletedFatTree(sourceUri, archiveName, openStream, localFile, dev)
-            else reader.buildTree(sourceUri, archiveName, openStream, localFile, dev, volumes, directoryPath = imageDirectory) }
+            else reader.buildTree(sourceUri, archiveName, openStream, localFile, dev, volumes, directoryPath = imageDirectory, metadataOnly = true) }
             finally { dev?.close() }
 
         synchronized(treeCache) {
@@ -700,7 +721,7 @@ class ArchiveStorageProvider(
         val (openStream, localFile, dev) = resolveStreamingSource(sourceUri)
         val stream = try { if (ArchiveUri.isDeletedView(archiveUri))
             reader.openDeletedFatEntry(archiveName, canonicalPath, openStream, localFile, dev)
-            else reader.openEntryStream(archiveName, canonicalPath, openStream, localFile, dev, archiveVolumes(sourceUri)) }
+            else reader.openEntryStreaming(archiveName, canonicalPath, openStream, localFile, dev, archiveVolumes(sourceUri)) }
             catch (e: Exception) { dev?.close(); throw e }
         return object : java.io.FilterInputStream(stream) {
             override fun close() { try { super.close() } finally { dev?.close() } }
@@ -729,14 +750,19 @@ class ArchiveStorageProvider(
         return resolveSource(source)
     }
 
-    override fun list(parent: ResourceRef): ProviderResult<List<ResourceEntry>> = try {
+    override fun list(parent: ResourceRef): ProviderResult<List<ResourceEntry>> = listEntries(parent, true)
+
+    /** Catalog-only listing, without destination/write-capability probes. */
+    fun listReadOnly(parent: ResourceRef): ProviderResult<List<ResourceEntry>> = listEntries(parent, false)
+
+    private fun listEntries(parent: ResourceRef, includeWriteCapability: Boolean): ProviderResult<List<ResourceEntry>> = try {
         val uri = ArchiveUri.uriFactory(parent.documentId)
         val sourceUri = ArchiveUri.getSourceUri(uri)
         val parentPath = ArchiveUri.getEntryPath(uri)
         val tree = getArchiveTree(sourceUri, ArchiveUri.isDeletedView(uri), parentPath)
         val entries = tree.list(parentPath)
 
-        val archiveWritable = try { isWritable(uri) } catch (_: Throwable) { false }
+        val archiveWritable = try { includeWriteCapability && isWritable(uri) } catch (_: Throwable) { false }
         val resourceEntries = entries.map { entry ->
             val entryUri = ArchiveUri.build(sourceUri, entry.path, deleted = ArchiveUri.isDeletedView(uri))
             ResourceEntry(

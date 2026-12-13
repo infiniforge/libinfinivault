@@ -241,8 +241,16 @@ class ArchiveReader(private val tempDir: File, private val diskCache: com.infini
         localFile: File? = null,
         device: BlockDevice? = null,
         volumes: ArchiveVolumeSet? = null,
-        directoryPath: String? = null
+        directoryPath: String? = null,
+        metadataOnly: Boolean = false
     ): ArchiveTree {
+        if(metadataOnly && device==null && localFile==null) {
+            val indexed=setOf("zip","jar","apk","aar","cbz","7z","cb7","rar","cbr","arj","cab")
+            val known=NativeArchiveReader.isSupported(archiveName) || ArchiveFormats.containerExtension(archiveName) in indexed || ArchiveFormats.isDiscImage(archiveName)
+            val needsRanges=known || resolveFormat(archiveName,openStream,null).let {it.first in indexed || it.second}
+            if(needsRanges)
+                throw java.io.IOException("Archive metadata for $archiveName requires random-access/range reads from this source; a whole-archive download is not started")
+        }
         val request=ContainerReadRequest(this,archiveName,openStream,localFile,device,volumes,sourceUri,directoryPath)
         return VaultCapabilities.extension(request)?.list(request)
             ?:buildBuiltinTree(sourceUri,archiveName,openStream,localFile,device,volumes,directoryPath)
@@ -628,6 +636,14 @@ class ArchiveReader(private val tempDir: File, private val diskCache: com.infini
     /**
      * Reads a single entry's bytes directly in-memory without saving anything to the cache directory.
      */
+    /** Bounded selected-entry streaming; clients must discard partial output if EOF verification fails. */
+    fun openEntryStreaming(archiveName: String, entryPath: String, openStream: () -> InputStream,
+        localFile: File? = null, device: BlockDevice? = null, volumes: ArchiveVolumeSet? = null): InputStream {
+        if (NativeArchiveReader.isSupported(archiveName) || resolveFormat(archiveName, openStream, localFile).first in setOf("rar", "arj", "cab"))
+            return nativeReader.openEntryStreaming(nativeVolumes(archiveName, openStream, localFile, device, volumes), normalizePath(entryPath))
+        return openEntryStream(archiveName, entryPath, openStream, localFile, device, volumes)
+    }
+
     fun openEntryStream(
         archiveName: String,
         entryPath: String,
