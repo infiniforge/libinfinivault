@@ -146,7 +146,7 @@ public final class NrgImage {
   if(sectors<0 || sectors>=100L*60*75)throw bad("CUE time exceeds supported range");
   return String.format(Locale.ROOT,"%02d:%02d:%02d",sectors/4500,(sectors/75)%60,sectors%75);
  }
- private static String cueText(Layout layout)throws IOException {
+ public static String cueText(Layout layout)throws IOException {
   StringBuilder cue=new StringBuilder();int index=0;
   for(var track:layout.tracks()) {
    String name=String.format(Locale.ROOT,"track%02d.bin",++index);

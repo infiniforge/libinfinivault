@@ -152,6 +152,36 @@ public final class CdrdaoToc {
  private static String msf(long frames) {
   return String.format(Locale.ROOT,"%02d:%02d:%02d",frames/4500,(frames/75)%60,frames%75);
  }
+ /** Metadata-only track windows. AUDIO bytes remain cdrdao big endian (CUE MOTOROLA). */
+ public record Window(String name,String source,long offset,long length) {}
+ public record Plan(String cue,List<Window> windows) {public Plan {windows=List.copyOf(windows);}}
+ public static Plan plan(String text,Map<String,Long> sourceLengths,long budget)throws IOException {
+  Layout layout=parse(text);List<Window> windows=new ArrayList<>();StringBuilder cue=new StringBuilder();
+  if(layout.catalog()!=null)cue.append("CATALOG ").append(layout.catalog()).append('\n');
+  long needed=0;int index=0;
+  try {
+   for(Track track:layout.tracks()) {
+    Long total=sourceLengths.get(track.source());if(total==null || total<0)throw bad("missing source length: "+track.source());
+    long length=track.bytes()==null?total-track.offset():track.bytes();
+    if(length<=0 || length%track.sectorSize()!=0 || Math.addExact(track.offset(),length)>total)throw bad("track outside source");
+    long storedStart=track.zeroFrames()>0?0:track.startFrames();
+    if(storedStart>=length/track.sectorSize())throw bad("START lies outside track");
+    long previous=storedStart;
+    for(long extra:track.indices()) {long position=Math.addExact(storedStart,extra);if(position<=previous || position>=length/track.sectorSize())throw bad("invalid extra index");previous=position;}
+    needed=Math.addExact(needed,length);if(needed>budget)throw bad("normalization exceeds import budget");
+    String name=String.format(Locale.ROOT,"track%02d.bin",++index);
+    windows.add(new Window(name,track.source(),track.offset(),length));
+    cue.append("FILE \"").append(name).append("\" ").append(track.cueMode().equals("AUDIO")?"MOTOROLA":"BINARY").append("\n  TRACK ").append(String.format(Locale.ROOT,"%02d",index)).append(' ').append(track.cueMode()).append('\n');
+    if(!track.flags().isEmpty())cue.append("    FLAGS ").append(String.join(" ",track.flags())).append('\n');
+    if(track.zeroFrames()>0)cue.append("    PREGAP ").append(msf(track.zeroFrames())).append('\n');
+    if(storedStart>0)cue.append("    INDEX 00 00:00:00\n");
+    cue.append("    INDEX 01 ").append(msf(storedStart)).append('\n');
+    int extraIndex=2;for(long extra:track.indices())cue.append(String.format(Locale.ROOT,"    INDEX %02d %s\n",extraIndex++,msf(storedStart+extra)));
+   }
+   if(Math.addExact(needed,cue.toString().getBytes(StandardCharsets.UTF_8).length)>budget)throw bad("normalization exceeds import budget");
+   return new Plan(cue.toString(),windows);
+  } catch(ArithmeticException error){throw bad("numeric overflow");}
+ }
  /** Normalize already-private source copies. No public storage selection, decoding or source writes. */
  public static File normalize(String text,File sourceDirectory,File destination,long budget)throws IOException {
   Layout layout=parse(text);List<Prepared> prepared=new ArrayList<>();Path root=sourceDirectory.getCanonicalFile().toPath();

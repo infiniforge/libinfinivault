@@ -48,3 +48,7 @@ buffering. In Commons Compress 1.27.1 the CPIO parser's own byte count omits
 filename NUL terminators; it must not be used as an archive offset. Regression
 fixtures cover the second member in all four CPIO header encodings, including
 alignment and checksum handling.
+
+`DiscFavoriteExport.convert` accepts an optional caller-owned `SourceReader` that opens a bounded `(File identity, offset, length)` stream. File identities may be sparse metadata scaffolds; the caller owns storage resolution. Conversion reads one raw track to scratch, reports `Reading track N of T`, encodes/extracts it, and releases that raw scratch before reading the next track. TOC conversion uses metadata-only windows and swaps big-endian CDDA samples before encoding. The original local-file overload remains available. No external source is written.
+
+`DiscFavoriteExport.DataReady` receives the complete CUE and exact `PendingAudio` frame counts after every data track is atomically complete, before audio encoding. Conversion processes data first while preserving physical track numbering and the original CUE order/indices. Each generated media file publishes from `.part` by atomic rename so readers never see half an encoded track. The caller owns early playback registration and cancellation cleanup.

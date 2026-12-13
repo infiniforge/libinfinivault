@@ -7,6 +7,16 @@ import java.nio.file.*;
 import java.util.*;
 
 public class CdrdaoTocTest {
+ @Test public void metadataPlanKeepsTrackExtentsAndBigEndianAudioWithoutCopyingPayload()throws Exception {
+  var plan=CdrdaoToc.plan(fixture(),Map.of("disc.bin",2352L*10),1024*1024);
+  assertEquals(List.of(0L,7056L,11760L,18816L),plan.windows().stream().map(CdrdaoToc.Window::offset).toList());
+  assertEquals(List.of(7056L,4704L,7056L,4704L),plan.windows().stream().map(CdrdaoToc.Window::length).toList());
+  assertTrue(plan.cue().contains("FILE \"track01.bin\" MOTOROLA"));
+  assertTrue(plan.cue().contains("FILE \"track02.bin\" BINARY"));
+  assertTrue(plan.cue().contains("PREGAP 00:02:00"));
+  assertThrows(IOException.class,()->CdrdaoToc.plan(fixture(),Map.of("disc.bin",2352L),1024*1024));
+ }
+
  private static String fixture() {
   return """
    CD_ROM
