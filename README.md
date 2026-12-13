@@ -220,3 +220,7 @@ unsafe names, contradictory metadata and invalid extents fail explicitly.
 Format fields were checked against the [PSX-SPX CloneCD documentation](https://psx-spx.consoledev.net/cdromfileformats/#cdrom-disk-images-ccdimgsub-clonecd).
 Tests use generated data/Q records and sanitized 17-track metadata geometry;
 no proprietary game or BIOS payload is included.
+
+`disc-core` exposes `DiscFavoriteExport` for optional conversion of complete private Mode-1/CDDA single-BIN CUE/TOC sets into ISO/audio/CUE ZIPs. Audio encoding is supplied through a public callback, keeping codecs in Sound. Track extents, stored/synthetic pregaps and indices are retained; unsupported data modes and nonstandard sectors are rejected. No external storage or source mutation is performed.
+
+`CdrdaoToc.plan` returns validated track source windows and CUE metadata without materializing source payloads; raw AUDIO retains big-endian bytes through CUE MOTOROLA. `NrgImage.cueText` exports metadata from a bounded inspected layout, allowing hosts to supply positional track windows. Existing normalize/export APIs continue to write explicit copies.
