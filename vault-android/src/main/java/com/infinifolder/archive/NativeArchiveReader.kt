@@ -213,14 +213,39 @@ internal class NativeArchiveReader(private val tempDir: File) {
         if (parts.last().after) error = error ?: "Missing continuation volume"
         return first.entry.copy(size = if (first.entry.directory) null else length, error = error)
     }
-    fun catalog(set: ArchiveVolumeSet, verify: Boolean = true): Catalog = load(set,verify).use { opened ->
+    fun catalog(set: ArchiveVolumeSet, verify: Boolean = false): Catalog = load(set, verify).use { opened ->
         val entries = opened.members.map(::combined)
-        com.infinifolder.storage.DiagnosticLog.record("archive.integrity",
+        com.infinifolder.storage.DiagnosticLog.record("archive.catalog",
             "volumes=${set.names.size} entries=${entries.size} unreadable=${entries.count { it.error != null }} warnings=${opened.warnings.distinct().joinToString("; ")}")
         for (entry in entries.filter { it.error != null })
             com.infinifolder.storage.DiagnosticLog.record("archive.entry.unreadable", "${entry.path}: ${entry.error}")
         Catalog(entries, opened.warnings.distinct())
     }
+    /** Stream selected payload once; CRC/length failures surface before successful EOF. */
+    fun openEntryStreaming(set: ArchiveVolumeSet, path: String): InputStream = ArchiveEntryPipe.open { out ->
+        extractEntry(set, path, out)
+    }
+
+    private fun extractEntry(set: ArchiveVolumeSet, path: String, out: java.io.OutputStream) {
+        load(set, verify = false).use { opened ->
+            val parts = opened.members.singleOrNull { it.first().entry.path == path } ?: throw IOException("Archive entry not found: $path")
+            val entry = combined(parts)
+            if (entry.directory) throw IOException("Cannot open a directory as file data")
+            entry.error?.let { throw IOException(it) }
+            for (part in parts) {
+                var written = 0L
+                val result = part.session.archive.extractSlow(part.index, ISequentialOutStream { bytes ->
+                    checkCancelled()
+                    written = Math.addExact(written, bytes.size.toLong())
+                    if (part.entry.size != null && written > part.entry.size) throw IOException("Archive member exceeds declared size")
+                    out.write(bytes); bytes.size
+                })
+                if (result != ExtractOperationResult.OK || (part.entry.size != null && written != part.entry.size))
+                    throw IOException("Archive member failed verification: $result")
+            }
+        }
+    }
+
     fun openEntry(set: ArchiveVolumeSet, path: String, maxBytes: Long = Long.MAX_VALUE): InputStream {
         tempDir.mkdirs()
         val staged = File.createTempFile("verified-entry-", ".tmp", tempDir)

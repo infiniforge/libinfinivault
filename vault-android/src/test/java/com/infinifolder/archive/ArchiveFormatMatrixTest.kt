@@ -49,6 +49,25 @@ class ArchiveFormatMatrixTest {
    }
   }
  }
+ @Test fun sevenZipListingDoesNotDecodePayloads() {
+  val file=temp.newFile("metadata.7z")
+  org.apache.commons.compress.archivers.sevenz.SevenZOutputFile(file).use { out ->
+   for(name in listOf("one.bin","two.bin")) {
+    out.putArchiveEntry(org.apache.commons.compress.archivers.sevenz.SevenZArchiveEntry().apply {this.name=name;size=payload.size.toLong()})
+    out.write(payload);out.closeArchiveEntry()
+   }
+  }
+  // The generated 7z start header is 32 bytes; its next header is uncompressed.
+  // Invalidate only the first LZMA2 payload control byte, retaining valid metadata.
+  val bytes=file.readBytes();bytes[32]=0x7f.toByte();file.writeBytes(bytes)
+  for(local in listOf(false,true)) {
+   val reader=ArchiveReader(temp.newFolder())
+   assertEquals(listOf("one.bin","two.bin"),reader.buildTree(null,file.name,{file.inputStream()},file.takeIf {local}).list("").map {it.name})
+   assertThrows(java.io.IOException::class.java) {
+    reader.openEntryStream(file.name,"one.bin",{file.inputStream()},file.takeIf {local}).use {it.readBytes()}
+   }
+  }
+ }
  @Test fun compressedTarAliasesListAndReadFromLocalAndSequentialSources() {
   val bytes=tar()
   val cases= mutableListOf("tar" to bytes,"cbt" to bytes)

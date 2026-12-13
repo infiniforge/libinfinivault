@@ -3,6 +3,7 @@ package com.infinifolder.archive
 import android.net.Uri
 import com.infinifolder.model.ProviderResult
 import com.infinifolder.storage.StorageProvider
+import com.infinifolder.storage.openNativeSeekable
 import java.io.IOException
 
 /** Container access uses the same backend-owned resource hooks as ordinary file access. */
@@ -15,8 +16,8 @@ object SeekableSourceResolver {
         return open(provider, ref, writable)
     }
 
-    private fun open(provider: StorageProvider, ref: com.infinifolder.model.ResourceRef, writable: Boolean): BlockDevice? {
-        return when (val result = provider.openSeekable(ref, writable)) {
+    internal fun open(provider: StorageProvider, ref: com.infinifolder.model.ResourceRef, writable: Boolean): BlockDevice? {
+        return when (val result = if (writable) provider.openSeekable(ref, true) else provider.openNativeSeekable(ref, false)) {
             is ProviderResult.Success -> result.value
             is ProviderResult.Unsupported -> {
                 if (writable) throw IOException("This storage connection cannot safely save changes inside an image. Copy the image to writable local storage and edit that copy.")
