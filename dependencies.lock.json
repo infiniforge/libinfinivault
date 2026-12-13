@@ -3,19 +3,19 @@
   "repositories": {
     "libinfinicore": {
       "url": "https://github.com/infiniforge/libinfinicore.git",
-      "commit": "6a1076bfec821c1fe1b97ec1d518b63e000a5903"
+      "commit": "cc8b839250f51fea8c909a1e3c3367749c9ecacf"
     },
     "libinfinisound": {
       "url": "https://github.com/infiniforge/libinfinisound.git",
-      "commit": "14b482e314a661ebdbc346d111884b874bc42adf"
+      "commit": "f9a97c06800d683956ad134b4fadd376fd2b85c1"
     },
     "libinfinistore": {
       "url": "https://github.com/infiniforge/libinfinistore.git",
-      "commit": "c4c29cb9f47bc7ef9e0ab722cab49fc83005cfb8"
+      "commit": "e3fb028fc1b2bd9c38e5af8cb9ffce0bb015a408"
     },
     "libinfinistream": {
       "url": "https://github.com/infiniforge/libinfinistream.git",
-      "commit": "0dcb1b17b0450d900d0581f2fd2c13bf0dd32e4d"
+      "commit": "a38121daab1e997fa4a066edd3736ee4b32f9cc4"
     }
   }
 }
