@@ -7,7 +7,7 @@ import java.util.regex.*;
 import java.util.zip.*;
 
 /** Disc export with caller-owned bounded positional source reads. No storage backend ownership.
- * Converts standard Mode-1 data and CDDA only; unsupported/raw Mode-2 layouts are refused. */
+ * Preserves data sector bytes and converts CDDA in representable CUE layouts. */
 public final class DiscFavoriteExport {
  public interface Progress {void update(String step,long bytes,long total)throws IOException;}
  public record PendingAudio(String path,int number,long frames) {}
@@ -40,9 +40,10 @@ public final class DiscFavoriteExport {
    if(command.equals("TRACK")) {
     if(source==null||words.length!=3||tracks.size()>=99)throw bad("invalid track");
     current=new Track();try{current.number=Integer.parseInt(words[1]);}catch(NumberFormatException e){throw bad("invalid track number");}
-    if(current.number!=tracks.size()+1)throw bad("nonconsecutive tracks");
+    if(current.number<1 || current.number>99 || (!tracks.isEmpty() && current.number<=tracks.get(tracks.size()-1).number))
+     throw bad("unordered track numbers");
     current.mode=words[2].toUpperCase(Locale.ROOT);current.sector=current.mode.equals("MODE1/2048")?2048:2352;
-    if(!Set.of("MODE1/2352","MODE1/2048","AUDIO").contains(current.mode))throw bad("this data mode cannot be represented as ISO");
+    if(!Set.of("MODE1/2352","MODE1/2048","MODE2/2352","AUDIO").contains(current.mode))throw bad("unsupported data sector mode");
     current.source=source;current.motorola=motorola;tracks.add(current);continue;
    }
    if(command.equals("INDEX")) {
@@ -51,6 +52,7 @@ public final class DiscFavoriteExport {
     if(number<0||number>99||(!current.indices.isEmpty()&&number<=current.indices.get(current.indices.size()-1).number))throw bad("unordered indices");
     current.indices.add(new Index(number,frames(words[2])));continue;
    }
+   if(command.equals("CATALOG") && current==null)continue;
    if(Set.of("PREGAP","POSTGAP","FLAGS","TITLE","PERFORMER","REM","ISRC").contains(command)) {
     if(current!=null)current.metadata.add(line);continue;
    }
@@ -80,7 +82,11 @@ public final class DiscFavoriteExport {
      layout.tracks().stream().anyMatch(t->t.cueMode().equals("AUDIO")) && layout.tracks().stream().anyMatch(t->t.cueMode().equals("MODE1/2352")) &&
      layout.tracks().stream().allMatch(t->Set.of("AUDIO","MODE1/2352").contains(t.cueMode()));
    }
-   var tracks=parse(descriptor);return tracks.stream().map(t->t.source).distinct().count()==1 && tracks.get(0).start==0;
+   var tracks=parse(descriptor);
+   // A leading unindexed file prefix would be lost by splitting the first track.
+   for (int i=0;i<tracks.size();i++)
+    if ((i==0 || !tracks.get(i-1).source.equals(tracks.get(i).source)) && tracks.get(i).start!=0) return false;
+   return true;
   }catch(IOException|RuntimeException error){return false;}
  }
  private static String time(long f){return String.format(Locale.ROOT,"%02d:%02d:%02d",f/4500,(f/75)%60,f%75);}
@@ -104,12 +110,17 @@ public final class DiscFavoriteExport {
    descriptor=new File(base,"disc.cue");Files.writeString(descriptor.toPath(),plan.cue());
   }
   var tracks=parse(descriptor);List<File> files=new ArrayList<>();StringBuilder cue=new StringBuilder();List<PendingAudio> pending=new ArrayList<>();
+  for(String raw:Files.readAllLines(descriptor.toPath())) {
+   String line=raw.trim();
+   if(line.matches("(?i)^TRACK\\s+.*"))break;
+   if(line.matches("(?i)^(CATALOG|TITLE|PERFORMER|REM)\\s+.*"))cue.append(line).append('\n');
+  }
   for(Track t:tracks) {
-   boolean audio=t.mode.equals("AUDIO");String name=String.format(Locale.ROOT,"track%02d.%s",t.number,audio?extension:"iso");
+   boolean audio=t.mode.equals("AUDIO");String name=String.format(Locale.ROOT,"track%02d.%s",t.number,audio?extension:(t.sector==2048?"iso":"bin"));
    files.add(new File(destination,name));
    if(audio)pending.add(new PendingAudio(name,t.number,(t.end-t.start)*588));
    cue.append("FILE \"").append(name).append("\" ").append(audio?(extension.equals("mp3")?"MP3":"WAVE"):"BINARY").append('\n');
-   cue.append(String.format(Locale.ROOT," TRACK %02d %s\n",t.number,audio?"AUDIO":"MODE1/2048"));
+   cue.append(String.format(Locale.ROOT," TRACK %02d %s\n",t.number,t.mode));
    for(String meta:t.metadata)cue.append("  ").append(meta).append('\n');
    for(Index index:t.indices)cue.append(String.format(Locale.ROOT,"  INDEX %02d %s\n",index.number,time(index.frame-t.start)));
   }
@@ -117,10 +128,10 @@ public final class DiscFavoriteExport {
   int remainingData=(int)tracks.stream().filter(t->!t.mode.equals("AUDIO")).count();
   List<Track> order=new ArrayList<>(tracks);order.sort(Comparator.comparingInt(t->t.mode.equals("AUDIO")?1:0));
   for(Track t:order) {
-   boolean audio=t.mode.equals("AUDIO");File output=files.get(t.number-1);File partial=new File(destination,output.getName()+".part");
+   boolean audio=t.mode.equals("AUDIO");File output=files.get(tracks.indexOf(t));File partial=new File(destination,output.getName()+".part");
    long bytes=Math.multiplyExact(t.end-t.start,t.sector);
    String track=t.number+" of "+tracks.size();
-   String step=(audio?"Encoding track ":"Extracting ISO track ")+track;
+   String step=(audio?"Encoding track ":"Copying data track ")+track;
    File raw=new File(destination,"reading-track.raw");
    var window=windows.get(t.source);File source=window==null?t.source:child(sourceDirectory,window.source());
    long offset=Math.addExact(t.start*t.sector,window==null?0:window.offset());
@@ -142,11 +153,7 @@ public final class DiscFavoriteExport {
      byte[] sector=new byte[t.sector];long done=0;while(done<bytes) {
       if(Thread.currentThread().isInterrupted())throw new InterruptedIOException("Disc export cancelled");
       int at=0;while(at<sector.length){int n=input.read(sector,at,sector.length-at);if(n<=0)throw new EOFException("Truncated data track");at+=n;}
-      if(t.sector==2352) {
-       if(sector[0]!=0||sector[11]!=0||sector[15]!=1)throw bad("nonstandard Mode-1 sector");
-       for(int i=1;i<11;i++)if(sector[i]!=(byte)255)throw bad("nonstandard sector sync");
-       out.write(sector,16,2048);
-      }else out.write(sector);
+      out.write(sector);
       done+=sector.length;progress.update(step,done,bytes);
      }
     }
@@ -157,7 +164,18 @@ public final class DiscFavoriteExport {
   }
   files.add(sheet);
   File zip=new File(destination,"disc.zip");try(ZipOutputStream out=new ZipOutputStream(new BufferedOutputStream(new FileOutputStream(zip)))) {
-   byte[] buffer=new byte[128*1024];for(File file:files){out.putNextEntry(new ZipEntry(file.getName()));long done=0;try(InputStream in=new FileInputStream(file)){int n;while((n=in.read(buffer))>=0){if(Thread.currentThread().isInterrupted())throw new InterruptedIOException("ZIP export cancelled");if(n==0)throw bad("ZIP read made no progress");out.write(buffer,0,n);done+=n;progress.update("Packaging "+file.getName(),done,file.length());}}out.closeEntry();}
+   byte[] buffer=new byte[128*1024];for(File file:files){
+    CRC32 crc=new CRC32();
+    try(InputStream input=new BufferedInputStream(new FileInputStream(file))) {
+     int count;while((count=input.read(buffer))!=-1) {
+      if(Thread.currentThread().isInterrupted())throw new InterruptedIOException("ZIP export cancelled");
+      crc.update(buffer,0,count);
+     }
+    }
+    ZipEntry entry=new ZipEntry(file.getName());
+    entry.setMethod(ZipEntry.STORED);entry.setSize(file.length());entry.setCompressedSize(file.length());
+    entry.setCrc(crc.getValue());entry.setTime(0);
+    out.putNextEntry(entry);long done=0;try(InputStream in=new FileInputStream(file)){int n;while((n=in.read(buffer))>=0){if(Thread.currentThread().isInterrupted())throw new InterruptedIOException("ZIP export cancelled");if(n==0)throw bad("ZIP read made no progress");out.write(buffer,0,n);done+=n;progress.update("Packaging "+file.getName(),done,file.length());}}out.closeEntry();}
   }
   return zip;
  }

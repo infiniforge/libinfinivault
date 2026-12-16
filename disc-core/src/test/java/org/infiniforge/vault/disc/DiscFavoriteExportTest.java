@@ -24,23 +24,29 @@ public class DiscFavoriteExportTest {
     assertEquals(75*588,frames);assertArrayEquals(Arrays.copyOfRange(original,32*2352,original.length),input.readAllBytes());Files.write(out.toPath(),new byte[]{'f','L','a','C'});
    },(label,done,total)->{});
    try(ZipFile archive=new ZipFile(zip)) {
-    byte[] data=archive.getInputStream(archive.getEntry("track01.iso")).readAllBytes();assertEquals(32*2048,data.length);
-    for(int s=0;s<32;s++)for(int i=0;i<2048;i++)assertEquals((byte)s,data[s*2048+i]);
+    byte[] data=archive.getInputStream(archive.getEntry("track01.bin")).readAllBytes();assertArrayEquals(Arrays.copyOfRange(original,0,32*2352),data);
+    assertEquals(ZipEntry.STORED,archive.getEntry("track01.bin").getMethod());
+    assertEquals(ZipEntry.STORED,archive.getEntry("track02.flac").getMethod());
     String sheet=new String(archive.getInputStream(archive.getEntry("disc.cue")).readAllBytes());
     assertTrue(sheet.contains("track02.flac"));assertTrue(sheet.contains("INDEX 00 00:00:00"));assertTrue(sheet.contains("INDEX 01 00:00:02"));
    }
    assertArrayEquals(original,Files.readAllBytes(bin.toPath()));
   }finally {cleanup(root);}
  }
- @Test public void modeTwoAndNonstandardSectorsCannotSilentlyBecomeIso()throws Exception {
-  File root=Files.createTempDirectory("disc-export").toFile();
+ @Test public void modeTwoRawSectorsRemainByteIdentical()throws Exception {
+  File root=Files.createTempDirectory("disc-mode2").toFile();
   try {
-   File bin=new File(root,"disc.bin");Files.write(bin.toPath(),image());File cue=new File(root,"disc.cue");
-   String text="FILE \"disc.bin\" BINARY\n TRACK 01 MODE2/2352\n INDEX 01 00:00:00\n TRACK 02 AUDIO\n INDEX 01 00:00:32\n";
-   Files.write(cue.toPath(),text.getBytes());assertFalse(DiscFavoriteExport.canConvert(cue));
-   Files.write(cue.toPath(),text.replace("MODE2","MODE1").getBytes());byte[] broken=image();broken[15]=2;Files.write(bin.toPath(),broken);
-   try {DiscFavoriteExport.convert(cue,new File(root,"out"),"mp3",(i,f,o,p)->{},(l,d,t)->{});fail("Expected raw-sector rejection");}
-   catch(IOException expected){assertFalse(new File(root,"out/disc.zip").exists());}
+   byte[] bytes=image();bytes[15]=2;
+   File bin=new File(root,"disc.bin");Files.write(bin.toPath(),bytes);
+   File cue=new File(root,"disc.cue");
+   Files.writeString(cue.toPath(),"FILE \"disc.bin\" BINARY\n TRACK 01 MODE2/2352\n INDEX 01 00:00:00\n TRACK 02 AUDIO\n INDEX 01 00:00:32\n");
+   assertTrue(DiscFavoriteExport.canConvert(cue));
+   File zip=DiscFavoriteExport.convert(cue,new File(root,"out"),"flac",
+    (i,f,o,p)->Files.write(o.toPath(),new byte[]{1}),(s,d,t)->{});
+   try(ZipFile archive=new ZipFile(zip)) {
+    assertArrayEquals(Arrays.copyOfRange(bytes,0,32*2352),archive.getInputStream(archive.getEntry("track01.bin")).readAllBytes());
+    assertTrue(new String(archive.getInputStream(archive.getEntry("disc.cue")).readAllBytes()).contains("MODE2/2352"));
+   }
   }finally {cleanup(root);}
  }
  @Test public void positionalReaderUsesTrackWindowsAndReportsReadingBeforeEncoding()throws Exception {
@@ -103,10 +109,10 @@ public class DiscFavoriteExportTest {
     assertTrue(ready[0]);assertEquals(75L*588,frames);Files.write(out.toPath(),new byte[]{1});
    },(s,d,t)->{},(file,offset,length)->{offsets.add(offset);return new ByteArrayInputStream(audioFirst,(int)offset,(int)length);},
    (sheet,audio)->{
-    assertTrue(sheet.isFile());assertEquals(32*2048,new File(sheet.getParentFile(),"track02.iso").length());
+    assertTrue(sheet.isFile());assertEquals(32*2352,new File(sheet.getParentFile(),"track02.bin").length());
     assertFalse(new File(sheet.getParentFile(),"track01.flac").exists());
     assertEquals(1,audio.size());assertEquals(1,audio.get(0).number());assertEquals(75L*588,audio.get(0).frames());
-    String text=Files.readString(sheet.toPath());assertTrue(text.indexOf("TRACK 01 AUDIO")<text.indexOf("TRACK 02 MODE1/2048"));ready[0]=true;
+    String text=Files.readString(sheet.toPath());assertTrue(text.indexOf("TRACK 01 AUDIO")<text.indexOf("TRACK 02 MODE1/2352"));ready[0]=true;
    });
    assertTrue(ready[0]);assertEquals(List.of(75L*2352,0L),offsets);assertFalse(new File(root,"out/track01.flac.part").exists());
   }finally {cleanup(root);}
