@@ -309,7 +309,7 @@ class ArchiveStorageProvider(
     override fun openSeekable(ref: ResourceRef, writable: Boolean): ProviderResult<BlockDevice> =
         openSeekableView(ref, writable, allowExtraction = true)
 
-    /** Positional consumer view; sequential compression retains at most 4 MiB of requested blocks. */
+    /** Positional consumer view; sequential compression retains up to 4 MiB of requested blocks and 8 MiB of recently passed blocks. */
     fun openOnDemandSeekable(ref: ResourceRef): ProviderResult<BlockDevice> {
         val native = openNativeSeekable(ref, false)
         if (native !is ProviderResult.Unsupported) return native

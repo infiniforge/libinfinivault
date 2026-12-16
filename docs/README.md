@@ -24,3 +24,5 @@ Archive and filesystem-image readers, writers, and mounted resource providers.
 `disc-core` exposes `DiscFavoriteExport` for optional conversion of complete private Mode-1/CDDA single-BIN CUE/TOC sets into ISO/audio/CUE ZIPs. Audio encoding is supplied through a public callback, keeping codecs in Sound. Track extents, stored/synthetic pregaps and indices are retained; unsupported data modes and nonstandard sectors are rejected. No external storage or source mutation is performed.
 
 Track-wise disc export with caller-owned positional source readers is documented in [dependencies](dependencies.md).
+
+[Positional archive reads and bounded in-memory ranges](../README.md#non-extracting-streaming-views).

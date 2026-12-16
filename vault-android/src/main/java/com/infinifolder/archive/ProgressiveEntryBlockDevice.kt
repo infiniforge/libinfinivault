@@ -1,37 +1,78 @@
 package com.infinifolder.archive
 
 import java.io.*
+import java.util.concurrent.Semaphore
 
-/** Demand-decoded ranges, with at most 4 MiB of requested blocks. Never stages the whole entry. */
+/** Keeps a bounded working set of requested and recently passed blocks without staging the entry. */
 internal class ProgressiveEntryBlockDevice(override val size: Long, private val open: () -> InputStream): BlockDevice {
     override val isReadOnly = true
     private val blockSize=64*1024
     private val blocks=object:LinkedHashMap<Long,ByteArray>(64,0.75f,true) {
         override fun removeEldestEntry(entry:MutableMap.MutableEntry<Long,ByteArray>?)=size>64
     }
+    private val passed = LinkedHashMap<Long, ByteArray>()
     private var input:InputStream?=null
     private var position=0L
     private var failure:IOException?=null
     private var closed=false
-    internal val cachedBytes:Long @Synchronized get()=blocks.values.sumOf {it.size.toLong()}
-    private fun block(index:Long):ByteArray {
-        blocks[index]?.let {return it}
-        val start=index*blockSize
-        if(input==null || start<position) {input?.close();input=open();position=0}
-        val discard=ByteArray(blockSize)
-        while(position<start) {
-            if(Thread.currentThread().isInterrupted)throw InterruptedIOException("Archive range read cancelled")
-            val n=input!!.read(discard,0,minOf(discard.size.toLong(),start-position).toInt())
-            if(n<=0)throw EOFException("Archive entry ended while seeking to requested range")
-            position+=n
+    internal val cachedBytes: Long @Synchronized get() =
+        blocks.values.sumOf { it.size.toLong() } + passed.size.toLong() * blockSize
+
+    private fun readBlock(bytes: ByteArray) {
+        var at = 0
+        while (at < bytes.size) {
+            if (Thread.currentThread().isInterrupted) throw InterruptedIOException("Archive range read cancelled")
+            val read = input!!.read(bytes, at, bytes.size - at)
+            if (read <= 0) throw EOFException("Archive entry ended before its declared size")
+            at += read
+            position += read
         }
-        val bytes=ByteArray(minOf(blockSize.toLong(),size-start).toInt());var at=0
-        while(at<bytes.size) {
-            if(Thread.currentThread().isInterrupted)throw InterruptedIOException("Archive range read cancelled")
-            val n=input!!.read(bytes,at,bytes.size-at)
-            if(n<=0)throw EOFException("Archive entry ended before its declared size")
-            at+=n;position+=n
+    }
+
+    private fun skipUntil(start: Long) {
+        val discard = ByteArray(blockSize)
+        while (position < start) {
+            val index = position / blockSize
+            if (index in blocks || index in passed) {
+                readBlock(discard)
+                continue
+            }
+            val bytes = if (passed.size < PASSED_PER_ENTRY && passedBudget.tryAcquire()) {
+                ByteArray(blockSize)
+            } else if (passed.isNotEmpty()) {
+                val oldest = passed.entries.iterator()
+                oldest.next().value.also { oldest.remove() }
+            } else {
+                readBlock(discard)
+                continue
+            }
+            // Publish only complete blocks. A failed or canceled read returns its permit.
+            try {
+                readBlock(bytes)
+                passed[index] = bytes
+            } catch (error: Throwable) {
+                passedBudget.release()
+                throw error
+            }
         }
+    }
+
+    private fun block(index: Long): ByteArray {
+        blocks[index]?.let { return it }
+        passed.remove(index)?.let {
+            passedBudget.release()
+            blocks[index] = it
+            return it
+        }
+        val start = index * blockSize
+        if (input == null || start < position) {
+            input?.close()
+            input = open()
+            position = 0
+        }
+        if (position < start) skipUntil(start)
+        val bytes = ByteArray(minOf(blockSize.toLong(), size - start).toInt())
+        readBlock(bytes)
         if(position==size) {
             if(input!!.read()!=-1)throw IOException("Archive entry exceeds its declared size")
             input!!.close();input=null
@@ -59,6 +100,16 @@ internal class ProgressiveEntryBlockDevice(override val size: Long, private val 
     @Synchronized override fun close() {
         if(closed)return
         closed=true
-        try {input?.close()}finally {input=null;blocks.clear()}
+        try { input?.close() } finally {
+            input = null
+            blocks.clear()
+            passedBudget.release(passed.size)
+            passed.clear()
+        }
+    }
+
+    companion object {
+        private const val PASSED_PER_ENTRY = 128 // 8 MiB per open entry
+        private val passedBudget = Semaphore(512) // 32 MiB across open entries
     }
 }

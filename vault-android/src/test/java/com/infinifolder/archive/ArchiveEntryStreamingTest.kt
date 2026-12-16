@@ -5,6 +5,7 @@ import org.junit.Test
 import java.io.*
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
+import java.util.concurrent.FutureTask
 
 class ArchiveEntryStreamingTest {
     @Test fun extractionIsBoundedAndLateVerificationFailureSurfacesAtEof() {
@@ -22,6 +23,53 @@ class ArchiveEntryStreamingTest {
         assertEquals(0,stream.read());stream.close()
         assertTrue("Extractor did not stop",stopped.await(3,TimeUnit.SECONDS))
     }
+    @Test fun readersWakeForSmallWritesBeforeTheExtractorCompletes() {
+        val consume = CountDownLatch(1)
+        val received = CountDownLatch(1)
+        ArchiveEntryPipe.open { out ->
+            check(consume.await(2, TimeUnit.SECONDS))
+            out.write(42)
+            check(received.await(2, TimeUnit.SECONDS))
+        }.use { stream ->
+            val read = FutureTask { stream.read() }
+            val reader = Thread(read).apply { start() }
+            val deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(1)
+            while (reader.state != Thread.State.WAITING && reader.state != Thread.State.TIMED_WAITING &&
+                System.nanoTime() < deadline) Thread.yield()
+            consume.countDown()
+            try { assertEquals(42, read.get(500, TimeUnit.MILLISECONDS)) }
+            finally { received.countDown() }
+            assertEquals(-1, stream.read())
+        }
+    }
+
+    @Test fun backwardSeekReusesRecentlyPassedRanges() {
+        var opens = 0
+        val block = 64 * 1024
+        ProgressiveEntryBlockDevice(20L * 1024 * 1024) {
+            opens++
+            object : InputStream() {
+                var at = 0
+                override fun read(): Int = if (at < 20 * 1024 * 1024) (at++ / block) and 255 else -1
+                override fun read(bytes: ByteArray, offset: Int, length: Int): Int {
+                    val count = minOf(length, 20 * 1024 * 1024 - at, block - at % block)
+                    if (count == 0) return -1
+                    bytes.fill((at / block).toByte(), offset, offset + count)
+                    at += count
+                    return count
+                }
+            }
+        }.use { device ->
+            val bytes = ByteArray(64)
+            device.readAt(172L * block, bytes)
+            assertEquals(172.toByte(), bytes[0])
+            device.readAt(98L * block, bytes)
+            assertEquals(98.toByte(), bytes[0])
+            assertEquals(1, opens)
+            assertTrue(device.cachedBytes <= 12L * 1024 * 1024)
+        }
+    }
+
     @Test fun positionalCompressedEntryCachesRequestedBlocksWithinABoundAndReplaysEvictedRanges() {
         var transferred=0;var opened=0
         val device=ProgressiveEntryBlockDevice(16L*1024*1024) {
