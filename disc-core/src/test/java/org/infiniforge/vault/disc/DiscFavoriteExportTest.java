@@ -118,6 +118,33 @@ public class DiscFavoriteExportTest {
   }finally {cleanup(root);}
  }
 
+ @Test public void multipleSourceFilesKeepNumberingModesAndAllIndexes()throws Exception {
+  File root=Files.createTempDirectory("multi-source-cd").toFile();
+  try {
+   Files.write(new File(root,"data.bin").toPath(),Arrays.copyOfRange(image(),0,32*2352));
+   byte[] audio=new byte[150*2352];Arrays.fill(audio,(byte)53);
+   Files.write(new File(root,"audio.bin").toPath(),audio);
+   File cue=new File(root,"disc.cue");
+   Files.writeString(cue.toPath(),"CATALOG 1234567890123\nTITLE \"Test disc\"\n"+
+    "FILE \"data.bin\" BINARY\nTRACK 03 MODE1/2352\nINDEX 01 00:00:00\n"+
+    "FILE \"audio.bin\" BINARY\nTRACK 04 AUDIO\nPREGAP 00:02:00\nINDEX 00 00:00:00\nINDEX 01 00:00:02\nINDEX 02 00:00:15\n"+
+    "TRACK 05 AUDIO\nINDEX 00 00:01:00\nINDEX 01 00:01:02\nPOSTGAP 00:01:00\n");
+   assertTrue(DiscFavoriteExport.canConvert(cue));
+   File zip=DiscFavoriteExport.convert(cue,new File(root,"out"),"flac",(input,frames,out,progress)->{
+    assertEquals(75L*588,frames);assertEquals(75*2352,input.readAllBytes().length);Files.write(out.toPath(),new byte[]{1});
+   },(s,d,t)->{});
+   try(ZipFile archive=new ZipFile(zip)) {
+    String text=new String(archive.getInputStream(archive.getEntry("disc.cue")).readAllBytes());
+    for(String expected:List.of("CATALOG 1234567890123","TITLE \"Test disc\"","TRACK 03 MODE1/2352",
+      "TRACK 04 AUDIO","TRACK 05 AUDIO","PREGAP 00:02:00","INDEX 02 00:00:15","POSTGAP 00:01:00"))
+     assertTrue(expected,text.contains(expected));
+    assertArrayEquals(Arrays.copyOfRange(image(),0,32*2352),
+     archive.getInputStream(archive.getEntry("track03.bin")).readAllBytes());
+    for(ZipEntry entry:Collections.list(archive.entries()))assertEquals(ZipEntry.STORED,entry.getMethod());
+   }
+  }finally {cleanup(root);}
+ }
+
  @Test public void actualLinkedOutputDirectoryStillRejectsConversion()throws Exception {
   File root=Files.createTempDirectory("disc-output-guard").toFile();
   try {

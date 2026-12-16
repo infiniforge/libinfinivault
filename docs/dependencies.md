@@ -54,3 +54,9 @@ alignment and checksum handling.
 `DiscFavoriteExport.DataReady` receives the complete CUE and exact `PendingAudio` frame counts after every data track is atomically complete, before audio encoding. Conversion processes data first while preserving physical track numbering and the original CUE order/indices. Each generated media file publishes from `.part` by atomic rename so readers never see half an encoded track. The caller owns early playback registration and cancellation cleanup.
 
 7z entry streaming opens the indexed member directly and batches adjacent remote compressed reads. A solid block can still require decoding its preceding members. The portable CloneCD adapter also offers a TOC-only CUE conversion using the declared indices and IMG geometry, for consumers that can omit SUB.
+
+DiscFavoriteExport now retains raw Mode-1/Mode-2 sector bytes and sector modes
+when splitting data and CDDA. CUE inputs can reference several source files.
+The generated ZIP uses STORE entries with explicit CRC and length. Descriptor
+metadata, track numbers, indexes and declared gaps are carried into the new CUE.
+Unsupported sector layouts fail conversion so the host can retain the original.
