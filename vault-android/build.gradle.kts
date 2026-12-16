@@ -35,6 +35,7 @@ val buildChdEncoder = tasks.register<Exec>("buildChdEncoder") {
     inputs.file("../scripts/build-chdman.py")
     inputs.file("../scripts/prepare-chdman.py")
     inputs.dir("../third_party/chdman/src")
+    inputs.dir("../third_party/chdman/3rdparty")
     inputs.dir("../third_party/chdman/cmake_subdirs")
     outputs.dir(layout.buildDirectory.dir("chdNative"))
     commandLine("python3", file("../scripts/build-chdman.py"),

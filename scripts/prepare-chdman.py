@@ -13,7 +13,6 @@ for path in [source/'CMakeLists.txt', *source.glob('cmake_subdirs/**/CMakeLists.
     text=path.read_text()
     text=text.replace('target_link_libraries(chdman PRIVATE pthread util)','target_link_libraries(chdman PRIVATE pthread)')
     text=text.replace('-Wno-unused-function -O0','-Wno-unused-function -O2')
-    text=text.replace('add_executable(chdman','add_executable(chdman')
     target=output/path.relative_to(source)
     target.parent.mkdir(parents=True,exist_ok=True)
     target.write_text(text)
