@@ -117,7 +117,7 @@ public final class CloneCd {
  }
  /** permitUnrepresentedSubchannels is for cores with no raw subchannel input; source SUB stays unchanged and omissions are surfaced. */
  public static Prepared prepare(Layout layout,File image,File sub,boolean permitUnrepresentedSubchannels)throws IOException {
-  if(!image.isFile() || image.length()%2352!=0 || image.length()/2352!=layout.sectors())throw bad("IMG size does not match lead-out");
+  validateImage(layout,image);
   if(!sub.isFile() || sub.length()%96!=0 || sub.length()/96!=layout.sectors())throw bad("SUB size does not match IMG");
   Map<Integer,Track> byNumber=new HashMap<>();Map<Integer,TreeMap<Integer,Long>> indices=new HashMap<>();Set<Integer> observed=new HashSet<>();Set<String> explicitSeen=new HashSet<>();
   for(Track track:layout.tracks()) {byNumber.put(track.number(),track);indices.put(track.number(),new TreeMap<>(track.indices()));}
@@ -155,14 +155,35 @@ public final class CloneCd {
     }
    }
   }
+  for(Track track:layout.tracks()) {
+   if(!observed.contains(track.number()))throw bad("missing valid Q track positions");
+   for(int index:track.indices().keySet())
+    if(index!=1 && !explicitSeen.contains(track.number()+":"+index))throw bad("explicit index not found in SUB");
+  }
+  return new Prepared(renderCue(layout,image,indices),rwSectors,skippedQ);
+ }
+
+ /** Convert declared TOC timing only. Indices visible exclusively in SUB are not represented. */
+ public static String cueFromToc(Layout layout,File image)throws IOException {
+  validateImage(layout,image);
+  Map<Integer,TreeMap<Integer,Long>> indices=new HashMap<>();
+  for(Track track:layout.tracks())indices.put(track.number(),new TreeMap<>(track.indices()));
+  return renderCue(layout,image,indices);
+ }
+
+ private static void validateImage(Layout layout,File image)throws IOException {
+  if(!image.isFile() || image.length()%2352!=0 || image.length()/2352!=layout.sectors())
+   throw bad("IMG size does not match lead-out");
+ }
+
+ private static String renderCue(Layout layout,File image,Map<Integer,TreeMap<Integer,Long>> indices)throws IOException {
   StringBuilder cue=new StringBuilder();
   if(layout.catalog()!=null)cue.append("CATALOG ").append(layout.catalog()).append('\n');
   cue.append("FILE \"").append(layout.imageName()).append("\" BINARY\n");
   try(var data=new RandomAccessFile(image,"r")) {
    long previous=-1;
    for(int t=0;t<layout.tracks().size();t++) {
-    Track track=layout.tracks().get(t);if(!observed.contains(track.number()))throw bad("missing valid Q track positions");
-    for(int index:track.indices().keySet())if(index!=1 && !explicitSeen.contains(track.number()+":"+index))throw bad("explicit index not found in SUB");
+    Track track=layout.tracks().get(t);
     int mode=0;
     if((track.control()&4)!=0) {
      data.seek(Math.multiplyExact(track.start(),2352));byte[] header=new byte[16];data.readFully(header);
@@ -184,6 +205,6 @@ public final class CloneCd {
     }
    }
   } catch(ArithmeticException error){throw bad("numeric overflow");}
-  return new Prepared(cue.toString(),rwSectors,skippedQ);
+  return cue.toString();
  }
 }

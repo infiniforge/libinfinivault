@@ -797,26 +797,28 @@ class ArchiveReader(private val tempDir: File, private val diskCache: com.infini
 
         if (ext == "7z" || ext == "cb7") {
             val temporary = if (effectiveDev == null && localFile == null) materializeTempArchive(openStream) else null
+            // A decoder consumes many adjacent bytes even when its channel asks for tiny pieces.
+            // Keep the same 16 MiB budget as the ordinary remote range cache.
+            val decoderDevice = if (effectiveDev is RangeCachedBlockDevice && effectiveDev.blockSize < 512 * 1024)
+                RangeCachedBlockDevice(effectiveDev.parent, blockSize = 512 * 1024, maxCachedBlocks = 32)
+            else effectiveDev
             val sz = try {
                 val builder = SevenZFile.builder().setMaxMemoryLimitKb(DecoderMemory.limitKiB)
-                if (effectiveDev != null) builder.setSeekableByteChannel(effectiveDev.asSeekableByteChannel()).get()
+                if (decoderDevice != null) builder.setSeekableByteChannel(decoderDevice.asSeekableByteChannel()).get()
                 else builder.setFile(localFile ?: temporary!!).get()
             } catch (error: Exception) { temporary?.delete(); throw error }
             try {
-                var entry = sz.nextEntry
-                while (entry != null) {
-                    val norm = normalizePath(entry.name)
-                    if (norm == cleanTarget || norm.equals(cleanTarget, ignoreCase = true)) {
-                        return object : InputStream() {
-                            private var closed = false
-                            override fun read(): Int = sz.read()
-                            override fun read(bytes: ByteArray, offset: Int, length: Int): Int = sz.read(bytes, offset, length)
-                            override fun close() { if (!closed) { closed = true; try { sz.close() } finally { temporary?.delete() } } }
-                        }
-                    }
-                    entry = sz.nextEntry
+                val indexed = sz.entries.asSequence().filter { !it.isDirectory }
+                val candidates = indexed.filter { normalizePath(it.name.orEmpty()).equals(cleanTarget, ignoreCase = true) }.toList()
+                val entry = candidates.firstOrNull { normalizePath(it.name.orEmpty()) == cleanTarget }
+                    ?: candidates.singleOrNull()
+                    ?: throw NoSuchElementException("7z entry is missing or ambiguous: $entryPath")
+                // Go straight to the containing compression block. Only a solid block's
+                // preceding members must be decoded to reach the selected one.
+                val stream = sz.getInputStream(entry)
+                return object : java.io.FilterInputStream(stream) {
+                    override fun close() { try { sz.close() } finally { temporary?.delete() } }
                 }
-                throw NoSuchElementException("Entry not found in 7z archive: $entryPath")
             } catch (error: Exception) { try { sz.close() } finally { temporary?.delete() }; throw error }
         }
 

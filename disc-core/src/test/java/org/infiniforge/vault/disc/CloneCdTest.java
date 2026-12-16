@@ -53,6 +53,15 @@ public class CloneCdTest {
   assertTrue(cue.contains("TRACK 03 AUDIO\n    INDEX 00 00:00:09\n    INDEX 01 00:00:10"));
   assertArrayEquals(image,Files.readAllBytes(root.resolve("disc.img")));assertArrayEquals(sub,Files.readAllBytes(root.resolve("disc.sub")));
  }
+ @Test public void tocOnlyConversionUsesDeclaredIndicesWithoutReadingSub() throws Exception {
+  Path root=fixture();
+  Files.delete(root.resolve("disc.sub"));
+  String text=descriptor(new long[]{0,6,10},new int[]{4,0,0},12)+"[TRACK 2]\nMODE=0\nINDEX 0=4\nINDEX 1=6\n";
+  String cue=CloneCd.cueFromToc(CloneCd.parse("disc.ccd",text),root.resolve("disc.img").toFile());
+  assertTrue(cue.contains("TRACK 02 AUDIO\n    INDEX 00 00:00:04\n    INDEX 01 00:00:06"));
+  assertTrue(cue.contains("TRACK 03 AUDIO\n    INDEX 01 00:00:10"));
+ }
+
  @Test public void reported17TrackGeometryAndImplicitCompanions()throws Exception {
   long[] starts={0,64156,85567,106240,123414,140312,156220,172057,187259,202134,214997,227580,239873,250039,256670,258557,279445};
   int[] controls=new int[17];controls[0]=4;
