@@ -828,6 +828,15 @@ class ArchiveReader(private val tempDir: File, private val diskCache: com.infini
                         return bytes.inputStream()
                     }
                 }
+                if (decoderDevice != null && entry.size >= 8 * 1024 * 1024L) {
+                    val native = nativeReader.openLargeSevenZEntry(
+                        nativeVolumes(archiveName, openStream, localFile, decoderDevice, null),
+                        entry.name, entry.size)
+                    if (native != null) {
+                        sz.close()
+                        return native
+                    }
+                }
                 // Go straight to the containing compression block. Only a solid block's
                 // preceding members must be decoded to reach the selected one.
                 val stream = sz.getInputStream(entry)

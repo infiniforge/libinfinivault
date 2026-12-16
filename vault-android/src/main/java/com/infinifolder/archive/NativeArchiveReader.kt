@@ -260,6 +260,41 @@ internal class NativeArchiveReader(private val tempDir: File) {
         }
     }
 
+    /** Stream a bounded-dictionary LZMA member with the native codec and a bounded output pipe. */
+    fun openLargeSevenZEntry(set: ArchiveVolumeSet, name: String, size: Long): InputStream? {
+        val session = try {
+            open(set, set.names.single(), mutableListOf(), ArchiveFormat.SEVEN_ZIP)
+        } catch (error: IOException) { checkCancelled(); return null }
+        var handedOff = false
+        try {
+            val archive = session.archive
+            val index = (0 until archive.numberOfItems).firstOrNull {
+                archive.getProperty(it, PropID.PATH) == name
+            } ?: return null
+            val codec = archive.getProperty(index, PropID.METHOD) as? String ?: return null
+            val bits = solidLzma.matchEntire(codec)?.groupValues?.get(1)?.toIntOrNull() ?: return null
+            if (bits !in 10..27 || (1 shl (bits - 10)) > DecoderMemory.limitKiB - 1024 ||
+                archive.getProperty(index, PropID.ENCRYPTED) == true ||
+                (archive.getProperty(index, PropID.SIZE) as? Number)?.toLong() != size) return null
+            val stream = ArchiveEntryPipe.open { output ->
+                session.use {
+                    var written = 0L
+                    val result = archive.extractSlow(index, ISequentialOutStream { bytes ->
+                        checkCancelled()
+                        if (bytes.size > size - written) throw IOException("7z member exceeds declared size")
+                        output.write(bytes)
+                        written += bytes.size
+                        bytes.size
+                    })
+                    if (result != ExtractOperationResult.OK || written != size)
+                        throw IOException("7z member failed verification: $result")
+                }
+            }
+            handedOff = true
+            return stream
+        } finally { if (!handedOff) session.close() }
+    }
+
     /** Stream selected payload once; CRC/length failures surface before successful EOF. */
     fun openEntryStreaming(set: ArchiveVolumeSet, path: String): InputStream = ArchiveEntryPipe.open { out ->
         extractEntry(set, path, out)
