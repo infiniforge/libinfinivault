@@ -36,7 +36,8 @@ internal class NativeArchiveReader(private val tempDir: File) {
     private class Session(val archive: IInArchive, val handles: MutableList<DeviceStream>, val name: String) : Closeable {
         override fun close() { try { archive.close() } finally { handles.forEach { runCatching { it.close() } } } }
     }
-    private fun open(set: ArchiveVolumeSet, name: String, warnings: MutableList<String>): Session {
+    private fun open(set: ArchiveVolumeSet, name: String, warnings: MutableList<String>,
+        format: ArchiveFormat? = null): Session {
         val handles = mutableListOf<DeviceStream>()
         fun stream(requested: String): DeviceStream? {
             if (requested.contains('/') || requested.contains('\\') || requested == "." || requested == "..")
@@ -73,7 +74,7 @@ internal class NativeArchiveReader(private val tempDir: File) {
         }
         return try {
             NativeArchiveRuntime.ensureLoaded()
-            Session(SevenZip.openInArchive(null, first, callback), handles, name)
+            Session(SevenZip.openInArchive(format, first, callback), handles, name)
         }
             catch (e: Throwable) { handles.forEach { runCatching { it.close() } }; throw IOException("Cannot read archive headers in $name: ${e.message}", e) }
     }
@@ -221,6 +222,44 @@ internal class NativeArchiveReader(private val tempDir: File) {
             com.infinifolder.storage.DiagnosticLog.record("archive.entry.unreadable", "${entry.path}: ${entry.error}")
         Catalog(entries, opened.warnings.distinct())
     }
+    /** Decode a small member beyond a large solid LZMA prefix, with bounded output and dictionary size. */
+    fun readSmallSolidSevenZEntry(set: ArchiveVolumeSet, name: String, size: Int): ByteArray? {
+        val session = try {
+            open(set, set.names.single(), mutableListOf(), ArchiveFormat.SEVEN_ZIP)
+        } catch (error: IOException) {
+            checkCancelled()
+            return null // Keep the managed reader available when the native binding cannot open this format.
+        }
+        session.use {
+            val archive = it.archive
+            // The caller already selected the exact UTF-8 entry through the managed catalog.
+            val index = (0 until archive.numberOfItems).firstOrNull { i ->
+                archive.getProperty(i, PropID.PATH) == name
+            } ?: return null
+            val block = archive.getProperty(index, PropID.BLOCK) ?: return null
+            if (archive.getProperty(index, PropID.ENCRYPTED) == true ||
+                (archive.getProperty(index, PropID.SIZE) as? Number)?.toLong() != size.toLong()) return null
+            val codec = archive.getProperty(index, PropID.METHOD) as? String ?: return null
+            val bits = solidLzma.matchEntire(codec)?.groupValues?.get(1)?.toIntOrNull() ?: return null
+            if (bits !in 10..27 || (1 shl (bits - 10)) > DecoderMemory.limitKiB - 1024) return null
+            if ((0 until index).none { i -> archive.getProperty(i, PropID.BLOCK) == block &&
+                ((archive.getProperty(i, PropID.SIZE) as? Number)?.toLong() ?: 0) >= 8 * 1024 * 1024L }) return null
+
+            val output = ByteArray(size)
+            var written = 0
+            val result = archive.extractSlow(index, ISequentialOutStream { bytes ->
+                checkCancelled()
+                if (bytes.size > size - written) throw IOException("7z entry exceeds its declared size")
+                bytes.copyInto(output, written)
+                written += bytes.size
+                bytes.size
+            })
+            if (result != ExtractOperationResult.OK || written != size)
+                throw IOException("7z entry failed verification: $result")
+            return output
+        }
+    }
+
     /** Stream selected payload once; CRC/length failures surface before successful EOF. */
     fun openEntryStreaming(set: ArchiveVolumeSet, path: String): InputStream = ArchiveEntryPipe.open { out ->
         extractEntry(set, path, out)
@@ -275,6 +314,7 @@ internal class NativeArchiveReader(private val tempDir: File) {
         } catch (e: Throwable) { staged.delete(); throw e }
     }
     companion object {
+        private val solidLzma = Regex("LZMA:([0-9]{1,2})(?::lc[0-4])?")
         fun isSupported(name: String) = NativeArchiveNames.isSupported(name)
         fun family(name: String): Pair<String, String> = NativeArchiveNames.family(name)
         private fun volumeNumber(name: String): Int {

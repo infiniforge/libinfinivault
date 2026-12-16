@@ -813,6 +813,21 @@ class ArchiveReader(private val tempDir: File, private val diskCache: com.infini
                 val entry = candidates.firstOrNull { normalizePath(it.name.orEmpty()) == cleanTarget }
                     ?: candidates.singleOrNull()
                     ?: throw NoSuchElementException("7z entry is missing or ambiguous: $entryPath")
+                // The managed parser already checked the header under the decoder memory limit.
+                // Accelerate small late members while retaining seekable input and CRC verification.
+                if (decoderDevice != null && entry.size in 1..(1024 * 1024L) &&
+                    sz.entries.asSequence().takeWhile { it != entry }.any { it.size >= 8 * 1024 * 1024L }) {
+                    val start = System.nanoTime()
+                    val bytes = nativeReader.readSmallSolidSevenZEntry(
+                        nativeVolumes(archiveName, openStream, localFile, decoderDevice, null),
+                        entry.name, entry.size.toInt())
+                    if (bytes != null) {
+                        sz.close()
+                        com.infinifolder.storage.DiagnosticLog.record("archive.7z.metadata.native",
+                            "size=${bytes.size} elapsed_ms=${(System.nanoTime() - start) / 1_000_000}")
+                        return bytes.inputStream()
+                    }
+                }
                 // Go straight to the containing compression block. Only a solid block's
                 // preceding members must be decoded to reach the selected one.
                 val stream = sz.getInputStream(entry)

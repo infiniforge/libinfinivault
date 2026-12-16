@@ -80,6 +80,12 @@ storage suite retains its documented pre-existing failures.
 
 ## Non-extracting streaming views
 
+For a small member behind a large file in the same solid 7z LZMA block, Vault
+uses the bundled native decoder with seekable input. The managed parser still
+checks the archive header before decoding. The native path verifies the member
+length and CRC, uses up to 1 MiB for its result, and observes the decoder
+dictionary limit. Solid blocks still require decoding their preceding bytes.
+
 `ArchiveStorageProvider.openStreamingSeekable(ref)` returns only an existing
 native entry view (for example stored ZIP or a filesystem/partition slice). It
 returns Unsupported when that would require entry extraction, including nested
