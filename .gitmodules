@@ -1,0 +1,3 @@
+[submodule "third_party/chdman"]
+	path = third_party/chdman
+	url = https://github.com/CharlesThobe/chdman.git

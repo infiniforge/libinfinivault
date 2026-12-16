@@ -60,3 +60,10 @@ when splitting data and CDDA. CUE inputs can reference several source files.
 The generated ZIP uses STORE entries with explicit CRC and length. Descriptor
 metadata, track numbers, indexes and declared gaps are carried into the new CUE.
 Unsupported sector layouts fail conversion so the host can retain the original.
+
+CHD encoding uses CharlesThobe/chdman at the exact third_party/chdman gitlink
+(64e7213902c24e02f44ff9c3cf66ac8c4a8fdc05, MAME 0.238). Its bundled FLAC,
+zlib, LZMA, Expat and utf8proc sources are built with the encoder. App-owned
+source-view rules remove the desktop libutil link and compile FLAC with O2.
+Upstream licensing and corresponding source remain in the submodule. The
+encoder reads host-owned scratch files and verifies each completed CHD.

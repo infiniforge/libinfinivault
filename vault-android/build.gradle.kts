@@ -31,6 +31,18 @@ if ((System.getenv("TERMUX_VERSION") != null)) {
         jvmArgs("-Djava.library.path=${layout.buildDirectory.dir("extNative/arm64-v8a").get().asFile}")
     }
 }
+val buildChdEncoder = tasks.register<Exec>("buildChdEncoder") {
+    inputs.file("../scripts/build-chdman.py")
+    inputs.file("../scripts/prepare-chdman.py")
+    inputs.dir("../third_party/chdman/src")
+    inputs.dir("../third_party/chdman/cmake_subdirs")
+    outputs.dir(layout.buildDirectory.dir("chdNative"))
+    commandLine("python3", file("../scripts/build-chdman.py"),
+        layout.buildDirectory.dir("chdNative").get().asFile, android.sdkDirectory)
+}
+android.sourceSets.getByName("main").jniLibs.srcDir(layout.buildDirectory.dir("chdNative"))
+tasks.named("preBuild").configure { dependsOn(buildChdEncoder) }
+
 dependencies {
     api("io.github.gretchycat.libinfinisound:audio-api:0.2.0")
     api("io.github.gretchycat.libinfinistore:store-android:0.1.0")
