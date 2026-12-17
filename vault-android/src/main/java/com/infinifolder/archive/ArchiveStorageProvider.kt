@@ -323,7 +323,7 @@ class ArchiveStorageProvider(
             if (metadata.isDirectory || metadata.isSymbolicLink || length !in 1..(4L*1024*1024*1024))
                 return ProviderResult.Unsupported(ResourceCapability.SEEK)
             val uri = Uri.parse(ref.documentId)
-            ProviderResult.Success(ProgressiveEntryBlockDevice(length) { openStream(uri) })
+            ProviderResult.Success(ProgressiveEntryBlockDevice(length, entryStreamSpoolDirectory) { openStream(uri) })
         } catch (error: Exception) { ProviderResult.Failure("Cannot open on-demand archive entry", error) }
     }
 
@@ -380,6 +380,14 @@ class ArchiveStorageProvider(
     var metadataResolver: ((Uri) -> Pair<Long?, Long?>?)? = null
     var deviceResolver: ((Uri, Boolean) -> BlockDevice?)? = null
 
+    private val entryStreamSpoolDirectory by lazy {
+        File(if (customCacheDir == null) getCacheRoot() else context.cacheDir, "entry-stream-spool").apply {
+            mkdirs()
+            val staleBefore=System.currentTimeMillis()-24L*60*60*1000
+            listFiles()?.filter { it.name.startsWith("infinivault-entry-") && it.lastModified()<staleBefore }
+                ?.forEach { it.delete() }
+        }
+    }
     private val diskCache by lazy { com.infinifolder.storage.DiskCache.get(context) }
     // Custom paths are isolated transaction scratch/test providers, not reusable shared read caches.
     val reader = ArchiveReader(File(customCacheDir ?: context.cacheDir, "archive_temp"), if (customCacheDir == null) diskCache else null)
